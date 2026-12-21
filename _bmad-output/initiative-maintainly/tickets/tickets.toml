@@ -1,0 +1,46 @@
+# Maintainly — Initiative Epics
+
+[[epic]]
+id = 1
+slug = "epic-foundation-auth-facility-setup"
+title = "Foundation, Auth & Facility Setup"
+description = "A fresh clone boots Postgres, Redis, S3, and Mailpit via Docker Compose and pnpm dev with cookie-based 4-role auth, CI architecture guardrails, and an Admin-managed location and asset registry."
+covers = ["CAP-1", "CAP-2"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+after = []
+
+[[epic]]
+id = 2
+slug = "epic-work-order-lifecycle-field-execution"
+title = "Work Order Lifecycle & Field Execution"
+description = "Requesters, Managers, and Technicians execute the full WorkOrder lifecycle from New through Verified or Cancelled with mobile-first actions, checklist UI, photos, comments, after-commit domain events, and 409 Conflict protection."
+covers = ["CAP-3"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+after = [{ epic = 1, needs = "users, roles, locations, assets, and S3/Docker infrastructure" }]
+
+[[epic]]
+id = 3
+slug = "epic-sla-engine-business-calendar"
+title = "SLA Engine & Business Calendar"
+description = "Pure-domain business-hours and 24x7 SLA clocks track response and resolution targets across holds and rejections and trigger idempotent at-risk and breached alerts."
+covers = ["CAP-4"]
+okrs = ["OKR-2", "OKR-3"]
+after = [{ epic = 1, needs = "auth/admin settings shell and Redis/BullMQ" }, { epic = 2, needs = "WorkOrder creation, hold, start, complete, and reject transitions" }]
+
+[[epic]]
+id = 4
+slug = "epic-preventive-maintenance-schedules"
+title = "Preventive Maintenance Schedules"
+description = "Admins define time-based asset maintenance schedules with checklist templates and a nightly BullMQ job idempotently generates preventive work orders with completion gates."
+covers = ["CAP-5"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+after = [{ epic = 1, needs = "active assets and Redis/BullMQ" }, { epic = 2, needs = "WorkOrder creation and checklist completion UI" }, { epic = 3, needs = "WorkOrder SLA snapshot wiring at creation" }]
+
+[[epic]]
+id = 5
+slug = "epic-operations-dashboard-notifications-audit"
+title = "Operations Dashboard, Notifications & Audit"
+description = "Managers monitor open counts, SLA compliance, and technician workload while users receive in-app and email alerts and inspect an immutable WorkOrder audit log."
+covers = ["CAP-6"]
+okrs = ["OKR-1", "OKR-2"]
+after = [{ epic = 2, needs = "after-commit WorkOrder domain events" }, { epic = 3, needs = "SLA status and at-risk/breached alerts" }]

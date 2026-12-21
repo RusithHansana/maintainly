@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maintainly E01 — Foundation, Auth &amp; Facility Setup (Interactive Prototype)</title>
+  <style>
+    :root {
+      --canvas: #F4F4F5;
+      --surface-card: #FFFFFF;
+      --surface-muted: #E4E4E7;
+      --chrome-bar: #18181B;
+      --chrome-foreground: #FAFAFA;
+      --text-primary: #18181B;
+      --text-secondary: #52525B;
+      --text-muted: #71717A;
+      --border-default: #D4D4D8;
+      --border-subtle: #E4E4E7;
+      --primary: #0D9488;
+      --primary-hover: #0F766E;
+      --primary-foreground: #FFFFFF;
+      --track-bg: #F0FDFA;
+      --track-text: #115E59;
+      --track-border: #5EEAD4;
+      --risk-bg: #FEF3C7;
+      --risk-text: #92400E;
+      --risk-border: #FCD34D;
+      --breach-bg: #FEF2F2;
+      --breach-text: #B91C1C;
+      --breach-border: #FCA5A5;
+      --hold-bg: #F4F4F5;
+      --hold-text: #3F3F46;
+      --hold-border: #A1A1AA;
+      --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-primary);
+      background: #09090B;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Prototype Switcher Bar (outside app chrome) */
+    .proto-bar {
+      background: #111113;
+      color: #E4E4E7;
+      border-bottom: 1px solid #27272A;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+    }
+    .proto-bar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .proto-label {
+      color: #A1A1AA;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-size: 11px;
+    }
+    .proto-btn {
+      background: #27272A;
+      color: #FAFAFA;
+      border: 1px solid #3F3F46;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .proto-btn:hover { background: #3F3F46; }
+    .proto-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #FFFFFF;
+    }
+
+    /* Stage */
+    .stage {
+      flex: 1;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      background: #18181B;
+    }
+    .viewport-frame {
+      width: 100%;
+      max-width: 1280px;
+      min-height: 700px;
+      background: var(--canvas);
+      border-radius: 10px;
+      border: 1px solid #3F3F46;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: max-width 0.2s ease;
+    }
+    .viewport-frame.mobile {
+      max-width: 390px;
+      min-height: 760px;
+      border-radius: 24px;
+      border: 6px solid #27272A;
+    }
+
+    /* App Shell */
+    .app-shell {
+      display: flex;
+      flex: 1;
+      min-height: 700px;
+    }
+    .viewport-frame.mobile .app-shell {
+      flex-direction: column;
+      min-height: 748px;
+    }
+    .sidebar {
+      width: 240px;
+      background: var(--chrome-bar);
+      color: var(--chrome-foreground);
+      border-right: 1px solid #27272A;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .viewport-frame.mobile .sidebar { display: none; }
+    .brand-header {
+      height: 56px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 2px solid var(--primary);
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+    }
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--primary);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #fff;
+    }
+    .nav-list {
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      color: #A1A1AA;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      text-align: left;
+      width: 100%;
+    }
+    .nav-item:hover { background: #27272A; color: #FAFAFA; }
+    .nav-item.active {
+      background: #27272A;
+      color: #FAFAFA;
+      border-left: 3px solid var(--primary);
+      padding-left: 9px;
+    }
+    .nav-section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #71717A;
+      padding: 12px 12px 4px;
+    }
+    .sidebar-footer {
+      padding: 12px;
+      border-top: 1px solid #27272A;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    /* Main Column */
+    .main-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      height: 56px;
+      background: var(--chrome-bar);
+      color: var(--chrome-foreground);
+      border-bottom: 2px solid var(--primary);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .viewport-frame.mobile .topbar { padding: 0 12px; }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .topbar-title {
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .role-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: #27272A;
+      color: #5EEAD4;
+      border: 1px solid #3F3F46;
+    }
+    .content-area {
+      flex: 1;
+      padding: 24px;
+      overflow-y: auto;
+    }
+    .viewport-frame.mobile .content-area { padding: 12px; padding-bottom: 76px; }
+
+    /* Mobile Bottom Tabs */
+    .bottom-tabs {
+      display: none;
+      height: 64px;
+      background: var(--chrome-bar);
+      border-top: 1px solid #27272A;
+      padding: 4px 8px;
+      justify-content: space-around;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .viewport-frame.mobile .bottom-tabs { display: flex; }
+    .bottom-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      color: #A1A1AA;
+      font-size: 11px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 6px 10px;
+      min-height: 44px;
+      justify-content: center;
+    }
+    .bottom-tab.active { color: #5EEAD4; font-weight: 600; }
+
+    /* UI Primitives */
+    .card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      font-family: inherit;
+    }
+    .viewport-frame.mobile .btn { min-height: 44px; }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary {
+      background: var(--surface-muted);
+      color: var(--text-primary);
+    }
+    .btn-secondary:hover { background: #D4D4D8; }
+    .btn-outline {
+      background: #FFFFFF;
+      border-color: var(--border-default);
+      color: var(--text-primary);
+    }
+    .btn-outline:hover { background: var(--canvas); }
+    .btn-sm { min-height: 32px; padding: 0 10px; font-size: 12px; }
+    .viewport-frame.mobile .btn-sm { min-height: 40px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-active { background: var(--track-bg); color: var(--track-text); border-color: var(--track-border); }
+    .badge-maint { background: var(--risk-bg); color: var(--risk-text); border-color: var(--risk-border); }
+    .badge-oos { background: var(--breach-bg); color: var(--breach-text); border-color: var(--breach-border); }
+    .badge-retired { background: var(--hold-bg); color: var(--hold-text); border-color: var(--hold-border); }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .input, .select {
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 12px;
+      border: 1px solid var(--border-default);
+      border-radius: 6px;
+      background: #FFFFFF;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--text-primary);
+    }
+    .viewport-frame.mobile .input, .viewport-frame.mobile .select { min-height: 44px; }
+    .input:focus, .select:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: -1px;
+    }
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+    .field-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .alert-error {
+      background: var(--breach-bg);
+      border: 1px solid var(--breach-border);
+      color: var(--breach-text);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+
+    /* Login Screen */
+    .login-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: var(--canvas);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .login-header {
+      background: var(--chrome-bar);
+      color: var(--chrome-foreground);
+      padding: 18px 20px;
+      border-bottom: 2px solid var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .login-body { padding: 20px; }
+
+    /* Split-pane Locations + Assets */
+    .split-pane {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .viewport-frame.mobile .split-pane {
+      grid-template-columns: 1fr;
+    }
+    .tree-node {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      min-height: 36px;
+    }
+    .viewport-frame.mobile .tree-node { min-height: 44px; }
+    .tree-node:hover { background: var(--canvas); }
+    .tree-node.selected {
+      background: var(--track-bg);
+      color: var(--track-text);
+      font-weight: 600;
+      border: 1px solid var(--track-border);
+    }
+    .tree-type {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-right: 6px;
+    }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-default);
+      background: var(--canvas);
+    }
+    td {
+      padding: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Slide-over Sheet */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(24, 24, 27, 0.45);
+      display: none;
+      justify-content: flex-end;
+      z-index: 40;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet-panel {
+      width: 100%;
+      max-width: 420px;
+      background: #FFFFFF;
+      height: 100%;
+      border-left: 1px solid var(--border-default);
+      display: flex;
+      flex-direction: column;
+      box-shadow: -8px 0 24px rgba(0, 0, 0, 0.12);
+    }
+    .sheet-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .sheet-body {
+      padding: 20px;
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .sheet-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      background: var(--canvas);
+    }
+    .inline-add-box {
+      background: var(--canvas);
+      border: 1px solid var(--border-default);
+      border-radius: 6px;
+      padding: 10px;
+      margin-top: 6px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <div class="proto-bar-group">
+      <span class="proto-label">Screen</span>
+      <button class="proto-btn active" onclick="showScreen('login', this)">1. Sign In (/login)</button>
+      <button class="proto-btn" onclick="showScreen('assets', this)">2. Assets &amp; Locations (/assets)</button>
+      <button class="proto-btn" onclick="showScreen('users', this)">3. Users &amp; Roles (/admin/users)</button>
+      <button class="proto-btn" onclick="showScreen('forbidden', this)">4. 403 Guardrail</button>
+    </div>
+    <div class="proto-bar-group">
+      <span class="proto-label">Viewport</span>
+      <button class="proto-btn active" id="vp-desktop" onclick="setViewport('desktop')">Desktop (1280px)</button>
+      <button class="proto-btn" id="vp-mobile" onclick="setViewport('mobile')">Mobile (390px)</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="viewport-frame" id="viewport">
+
+      <!-- SCREEN 1: LOGIN -->
+      <div id="screen-login" class="login-wrap">
+        <div class="login-card">
+          <div class="login-header">
+            <div class="brand-mark">M</div>
+            <div>
+              <div style="font-weight:700;font-size:15px;">Maintainly</div>
+              <div style="font-size:11px;color:#A1A1AA;">Facility Maintenance System</div>
+            </div>
+          </div>
+          <div class="login-body">
+            <h1 style="font-size:18px;font-weight:700;margin-bottom:4px;">Sign in</h1>
+            <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;">Enter your work email and password to continue.</p>
+            <div id="login-error" class="alert-error hidden">
+              Incorrect email or password. Please try again.
+            </div>
+            <form onsubmit="handleLogin(event)" style="display:flex;flex-direction:column;gap:14px;">
+              <div>
+                <label class="field-label" for="email">Email</label>
+                <input class="input" id="email" type="email" value="admin@maintainly.local" required />
+              </div>
+              <div>
+                <label class="field-label" for="password">Password</label>
+                <input class="input" id="password" type="password" value="••••••••••••" required />
+              </div>
+              <button type="submit" class="btn btn-primary" style="width:100%;margin-top:4px;">Sign in</button>
+              <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="toggleLoginError()">Preview invalid credentials state</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- APP SHELL (Screens 2, 3, 4) -->
+      <div id="app-shell" class="app-shell hidden">
+        <aside class="sidebar">
+          <div class="brand-header">
+            <div class="brand-mark">M</div>
+            <span>Maintainly</span>
+          </div>
+          <nav class="nav-list">
+            <button class="nav-item" onclick="alert('Dashboard lands in E05')">Dashboard</button>
+            <button class="nav-item" onclick="alert('Work Orders land in E02')">Work Orders</button>
+            <button class="nav-item active" id="nav-assets" onclick="showScreen('assets')">Assets &amp; Locations</button>
+            <button class="nav-item" onclick="alert('Schedules land in E04')">Schedules</button>
+            <div class="nav-section-label">Admin</div>
+            <button class="nav-item" id="nav-users" onclick="showScreen('users')">Users &amp; Roles</button>
+          </nav>
+          <div class="sidebar-footer">
+            <div>
+              <div style="font-weight:600;">Nadia Silva</div>
+              <div style="color:#A1A1AA;font-size:11px;">ADMIN</div>
+            </div>
+            <button class="btn btn-outline btn-sm" style="background:#27272A;border-color:#3F3F46;color:#FAFAFA;" onclick="showScreen('login')">Sign out</button>
+          </div>
+        </aside>
+
+        <div class="main-col">
+          <header class="topbar">
+            <div class="topbar-left">
+              <span class="topbar-title" id="topbar-title">Assets &amp; Locations</span>
+              <span class="role-pill">ADMIN</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button class="btn btn-primary btn-sm" id="topbar-cta" onclick="openSheet('asset')">+ Add Asset</button>
+            </div>
+          </header>
+
+          <main class="content-area">
+            <!-- SCREEN 2: ASSETS & LOCATIONS -->
+            <div id="screen-assets">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+                <div>
+                  <h1 style="font-size:18px;font-weight:700;">Assets &amp; Locations</h1>
+                  <p style="font-size:13px;color:var(--text-secondary);">Select a location in the hierarchy to inspect or register assets.</p>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button class="btn btn-outline" onclick="openSheet('location')">+ Add Location</button>
+                  <button class="btn btn-primary" onclick="openSheet('asset')">+ Add Asset</button>
+                </div>
+              </div>
+
+              <div class="split-pane">
+                <!-- Left: Location Tree -->
+                <div class="card" style="padding:12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <span style="font-size:12px;font-weight:700;text-transform:uppercase;color:var(--text-muted);letter-spacing:0.04em;">Location Tree</span>
+                    <button class="btn btn-outline btn-sm" onclick="openSheet('location')">+ Site</button>
+                  </div>
+                  <div id="location-tree">
+                    <div class="tree-node" onclick="selectLoc('North Campus', 'SITE', this)">
+                      <span><span class="tree-type">SITE</span>North Campus</span>
+                      <span class="mono" style="color:var(--text-muted);">6</span>
+                    </div>
+                    <div class="tree-node" style="padding-left:20px;" onclick="selectLoc('North Campus / Building A', 'BLDG', this)">
+                      <span><span class="tree-type">BLDG</span>Building A</span>
+                      <span class="mono" style="color:var(--text-muted);">4</span>
+                    </div>
+                    <div class="tree-node" style="padding-left:34px;" onclick="selectLoc('North Campus / Building A / Floor 2', 'FLR', this)">
+                      <span><span class="tree-type">FLR</span>Floor 2</span>
+                      <span class="mono" style="color:var(--text-muted);">4</span>
+                    </div>
+                    <div class="tree-node selected" style="padding-left:48px;" onclick="selectLoc('North Campus / Building A / Floor 2 / Room 204', 'ROOM', this)">
+                      <span><span class="tree-type">ROOM</span>Room 204 (HVAC)</span>
+                      <span class="mono">3</span>
+                    </div>
+                    <div class="tree-node" style="padding-left:48px;" onclick="selectLoc('North Campus / Building A / Floor 2 / Room 208', 'ROOM', this)">
+                      <span><span class="tree-type">ROOM</span>Room 208 (Server)</span>
+                      <span class="mono" style="color:var(--text-muted);">1</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right: Scoped Assets -->
+                <div class="card" style="padding:0;overflow:hidden;">
+                  <div style="padding:14px 16px;border-bottom:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                    <div>
+                      <div style="font-size:11px;color:var(--text-muted);font-weight:600;">SELECTED LOCATION</div>
+                      <div style="font-weight:600;font-size:14px;" id="selected-loc-crumb">North Campus / Building A / Floor 2 / Room 204</div>
+                    </div>
+                    <input class="input" style="max-width:220px;min-height:34px;" placeholder="Filter assets..." oninput="filterAssets(this.value)" />
+                  </div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Asset</th>
+                          <th>Type</th>
+                          <th>Serial</th>
+                          <th>Status</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="asset-rows">
+                        <tr>
+                          <td style="font-weight:600;">Chiller Unit #2</td>
+                          <td>HVAC</td>
+                          <td class="mono">CH-204-8812</td>
+                          <td><span class="badge badge-active">ACTIVE</span></td>
+                          <td><button class="btn btn-outline btn-sm" onclick="openSheet('asset', 'Chiller Unit #2')">Edit</button></td>
+                        </tr>
+                        <tr>
+                          <td style="font-weight:600;">Supply Air Handler B</td>
+                          <td>HVAC</td>
+                          <td class="mono">AHU-204-119</td>
+                          <td><span class="badge badge-maint">UNDER MAINTENANCE</span></td>
+                          <td><button class="btn btn-outline btn-sm" onclick="openSheet('asset', 'Supply Air Handler B')">Edit</button></td>
+                        </tr>
+                        <tr>
+                          <td style="font-weight:600;color:var(--text-muted);">Legacy Boiler #1</td>
+                          <td>Boiler</td>
+                          <td class="mono">BLR-1998-04</td>
+                          <td><span class="badge badge-retired">RETIRED</span></td>
+                          <td><button class="btn btn-outline btn-sm" onclick="openSheet('asset', 'Legacy Boiler #1')">View</button></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SCREEN 3: USERS & ROLES -->
+            <div id="screen-users" class="hidden">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+                <div>
+                  <h1 style="font-size:18px;font-weight:700;">Users &amp; Roles</h1>
+                  <p style="font-size:13px;color:var(--text-secondary);">Create staff accounts and assign access roles. Deactivated users cannot sign in.</p>
+                </div>
+                <button class="btn btn-primary" onclick="openSheet('user')">+ Add User</button>
+              </div>
+              <div class="card" style="padding:0;overflow:hidden;">
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td style="font-weight:600;">Nadia Silva</td>
+                        <td class="mono">admin@maintainly.local</td>
+                        <td><span class="mono">ADMIN</span></td>
+                        <td><span class="badge badge-active">ACTIVE</span></td>
+                        <td><button class="btn btn-outline btn-sm" onclick="openSheet('user', 'Nadia Silva')">Edit</button></td>
+                      </tr>
+                      <tr>
+                        <td style="font-weight:600;">Marcus Chen</td>
+                        <td class="mono">m.chen@maintainly.local</td>
+                        <td><span class="mono">MANAGER</span></td>
+                        <td><span class="badge badge-active">ACTIVE</span></td>
+                        <td><button class="btn btn-outline btn-sm" onclick="openSheet('user', 'Marcus Chen')">Edit</button></td>
+                      </tr>
+                      <tr>
+                        <td style="font-weight:600;">Devon Brooks</td>
+                        <td class="mono">d.brooks@maintainly.local</td>
+                        <td><span class="mono">TECHNICIAN</span></td>
+                        <td><span class="badge badge-active">ACTIVE</span></td>
+                        <td><button class="btn btn-outline btn-sm" onclick="openSheet('user', 'Devon Brooks')">Edit</button></td>
+                      </tr>
+                      <tr>
+                        <td style="font-weight:600;color:var(--text-muted);">Priya Patel</td>
+                        <td class="mono">p.patel@maintainly.local</td>
+                        <td><span class="mono">REQUESTER</span></td>
+                        <td><span class="badge badge-retired">INACTIVE</span></td>
+                        <td><button class="btn btn-outline btn-sm" onclick="openSheet('user', 'Priya Patel')">Edit</button></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- SCREEN 4: 403 GUARDRAIL -->
+            <div id="screen-forbidden" class="hidden">
+              <div class="card" style="max-width:480px;margin:40px auto;text-align:center;padding:28px;">
+                <div class="mono" style="color:var(--breach-text);margin-bottom:6px;">403 · ACCESS RESTRICTED</div>
+                <h2 style="font-size:18px;font-weight:700;margin-bottom:6px;">You don't have access to this view.</h2>
+                <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;">Admin permissions are required to manage Users &amp; Roles.</p>
+                <button class="btn btn-primary" onclick="showScreen('assets')">Return to Assets &amp; Locations</button>
+              </div>
+            </div>
+          </main>
+
+          <nav class="bottom-tabs">
+            <button class="bottom-tab" onclick="alert('Dashboard lands in E05')">Dashboard</button>
+            <button class="bottom-tab active" onclick="showScreen('assets')">Assets</button>
+            <button class="bottom-tab" onclick="showScreen('users')">Users</button>
+          </nav>
+        </div>
+      </div>
+
+      <!-- SLIDE-OVER SHEET -->
+      <div class="sheet-backdrop" id="sheet-backdrop" onclick="closeSheet(event)">
+        <div class="sheet-panel" onclick="event.stopPropagation()">
+          <div class="sheet-header">
+            <h2 id="sheet-title" style="font-size:16px;font-weight:700;">Add Asset</h2>
+            <button class="btn btn-outline btn-sm" onclick="closeSheet()">Close</button>
+          </div>
+          <div class="sheet-body" id="sheet-body"></div>
+          <div class="sheet-footer">
+            <button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+            <button class="btn btn-primary" onclick="saveSheet()">Save</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    function setViewport(mode) {
+      const vp = document.getElementById('viewport');
+      vp.classList.toggle('mobile', mode === 'mobile');
+      document.getElementById('vp-desktop').classList.toggle('active', mode === 'desktop');
+      document.getElementById('vp-mobile').classList.toggle('active', mode === 'mobile');
+    }
+
+    function showScreen(name, btn) {
+      if (btn) {
+        btn.parentElement.querySelectorAll('.proto-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      }
+      const loginEl = document.getElementById('screen-login');
+      const shellEl = document.getElementById('app-shell');
+      const screens = ['assets', 'users', 'forbidden'];
+
+      if (name === 'login') {
+        loginEl.classList.remove('hidden');
+        shellEl.classList.add('hidden');
+        return;
+      }
+      loginEl.classList.add('hidden');
+      shellEl.classList.remove('hidden');
+      screens.forEach(s => {
+        document.getElementById('screen-' + s).classList.toggle('hidden', s !== name);
+      });
+      document.getElementById('nav-assets').classList.toggle('active', name === 'assets');
+      document.getElementById('nav-users').classList.toggle('active', name === 'users');
+
+      const titles = { assets: 'Assets & Locations', users: 'Users & Roles', forbidden: 'Access Restricted' };
+      document.getElementById('topbar-title').textContent = titles[name] || 'Maintainly';
+      const cta = document.getElementById('topbar-cta');
+      if (name === 'users') {
+        cta.textContent = '+ Add User';
+        cta.onclick = () => openSheet('user');
+        cta.classList.remove('hidden');
+      } else if (name === 'assets') {
+        cta.textContent = '+ Add Asset';
+        cta.onclick = () => openSheet('asset');
+        cta.classList.remove('hidden');
+      } else {
+        cta.classList.add('hidden');
+      }
+    }
+
+    function toggleLoginError() {
+      document.getElementById('login-error').classList.toggle('hidden');
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      showScreen('assets');
+    }
+
+    function selectLoc(crumb, type, el) {
+      document.querySelectorAll('.tree-node').forEach(n => n.classList.remove('selected'));
+      el.classList.add('selected');
+      document.getElementById('selected-loc-crumb').textContent = crumb;
+    }
+
+    function filterAssets(q) {
+      const term = q.toLowerCase();
+      document.querySelectorAll('#asset-rows tr').forEach(tr => {
+        tr.style.display = tr.textContent.toLowerCase().includes(term) ? '' : 'none';
+      });
+    }
+
+    let assetTypes = ['HVAC', 'Boiler', 'Electrical Panel', 'Elevator'];
+
+    function openSheet(kind, itemName) {
+      const title = document.getElementById('sheet-title');
+      const body = document.getElementById('sheet-body');
+      if (kind === 'asset') {
+        title.textContent = itemName ? 'Edit Asset: ' + itemName : 'Add Asset';
+        const options = assetTypes.map(t => `<option value="${t}">${t}</option>`).join('');
+        body.innerHTML = `
+          <div>
+            <label class="field-label">Location</label>
+            <input class="input" value="${document.getElementById('selected-loc-crumb').textContent}" readonly style="background:var(--canvas);" />
+          </div>
+          <div>
+            <label class="field-label">Asset Name</label>
+            <input class="input" value="${itemName || ''}" placeholder="e.g. Rooftop Unit #3" />
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <label class="field-label">Asset Type</label>
+              <button type="button" class="btn btn-outline btn-sm" style="min-height:24px;font-size:11px;margin-bottom:4px;" onclick="toggleInlineType()">+ Add type</button>
+            </div>
+            <select class="select" id="asset-type-select">${options}</select>
+            <div id="inline-type-box" class="inline-add-box hidden">
+              <input class="input" id="new-type-input" placeholder="New type name (e.g. Generator)" style="min-height:34px;" />
+              <button type="button" class="btn btn-primary btn-sm" onclick="addInlineType()">Add</button>
+            </div>
+          </div>
+          <div>
+            <label class="field-label">Serial Number (optional)</label>
+            <input class="input mono" placeholder="e.g. RTU-300-991" />
+          </div>
+          <div>
+            <label class="field-label">Install Date (optional)</label>
+            <input class="input" type="date" />
+          </div>
+          <div>
+            <label class="field-label">Status</label>
+            <select class="select">
+              <option value="ACTIVE">Active</option>
+              <option value="UNDER_MAINTENANCE">Under Maintenance</option>
+              <option value="OUT_OF_SERVICE">Out of Service</option>
+              <option value="RETIRED">Retired (blocks new work orders)</option>
+            </select>
+          </div>
+        `;
+      } else if (kind === 'location') {
+        title.textContent = 'Add Location';
+        body.innerHTML = `
+          <div>
+            <label class="field-label">Parent Location</label>
+            <input class="input" value="North Campus / Building A / Floor 2" readonly style="background:var(--canvas);" />
+          </div>
+          <div>
+            <label class="field-label">Level</label>
+            <select class="select">
+              <option>ROOM</option>
+              <option>FLOOR</option>
+              <option>BUILDING</option>
+              <option>SITE</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Location Name</label>
+            <input class="input" placeholder="e.g. Room 210 (Mechanical)" />
+          </div>
+          <div>
+            <label class="field-label">Code (optional)</label>
+            <input class="input mono" placeholder="e.g. NC-A-210" />
+          </div>
+        `;
+      } else if (kind === 'user') {
+        title.textContent = itemName ? 'Edit User: ' + itemName : 'Add User';
+        body.innerHTML = `
+          <div>
+            <label class="field-label">Full Name</label>
+            <input class="input" value="${itemName || ''}" placeholder="e.g. Jordan Lee" />
+          </div>
+          <div>
+            <label class="field-label">Work Email</label>
+            <input class="input" type="email" placeholder="j.lee@maintainly.local" />
+          </div>
+          <div>
+            <label class="field-label">Role</label>
+            <select class="select">
+              <option value="REQUESTER">Requester</option>
+              <option value="TECHNICIAN">Technician</option>
+              <option value="MANAGER">Manager / Dispatcher</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Temporary Password</label>
+            <input class="input" type="password" placeholder="Minimum 8 characters" />
+          </div>
+          <div>
+            <label class="field-label">Account Status</label>
+            <select class="select">
+              <option value="true">Active</option>
+              <option value="false">Inactive (blocks sign-in)</option>
+            </select>
+          </div>
+        `;
+      }
+      document.getElementById('sheet-backdrop').classList.add('open');
+    }
+
+    function toggleInlineType() {
+      document.getElementById('inline-type-box').classList.toggle('hidden');
+    }
+
+    function addInlineType() {
+      const inp = document.getElementById('new-type-input');
+      const val = inp.value.trim();
+      if (!val) return;
+      assetTypes.push(val);
+      const sel = document.getElementById('asset-type-select');
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = val;
+      opt.selected = true;
+      sel.appendChild(opt);
+      inp.value = '';
+      document.getElementById('inline-type-box').classList.add('hidden');
+    }
+
+    function closeSheet() {
+      document.getElementById('sheet-backdrop').classList.remove('open');
+    }
+
+    function saveSheet() {
+      closeSheet();
+    }
+  </script>
+</body>
+</html>

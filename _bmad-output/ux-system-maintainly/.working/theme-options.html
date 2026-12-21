@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maintainly — Clean Industrial Theme Options</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 24px;
+      line-height: 1.45;
+    }
+    header { max-width: 1120px; margin: 0 auto 24px; }
+    h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    p.sub { color: #94a3b8; font-size: 14px; margin-top: 4px; }
+    .grid {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+    }
+    .theme-wrap {
+      border-radius: 12px;
+      padding: 16px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .theme-title { font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    .theme-desc { font-size: 12px; color: #cbd5e1; }
+    .swatches { display: flex; gap: 6px; }
+    .swatch {
+      height: 22px; flex: 1; border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.15);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-family: ui-monospace, monospace;
+    }
+    .phone {
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(0,0,0,0.15);
+      font-size: 13px;
+    }
+    .appbar {
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .card {
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .wo-id { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 600; }
+    .badge {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 9999px;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .title { font-weight: 600; font-size: 14px; }
+    .meta { font-size: 12px; }
+    .btn-row { display: flex; gap: 8px; margin-top: 2px; }
+    .btn {
+      flex: 1; padding: 8px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      text-align: center; border: none; cursor: pointer;
+    }
+
+    /* Theme 1: Steel & Safety Amber */
+    .t1 .phone { background: #f1f5f9; color: #0f172a; }
+    .t1 .appbar { background: #0f172a; color: #f8fafc; }
+    .t1 .card { background: #ffffff; border: 1px solid #cbd5e1; }
+    .t1 .wo-id { color: #475569; }
+    .t1 .meta { color: #475569; }
+    .t1 .btn-primary { background: #d97706; color: #ffffff; }
+    .t1 .btn-sec { background: #e2e8f0; color: #0f172a; }
+    .t1 .sla-risk { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .t1 .sla-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+
+    /* Theme 2: Blueprint & Cobalt */
+    .t2 .phone { background: #f8fafc; color: #09090b; }
+    .t2 .appbar { background: #ffffff; color: #09090b; border-bottom: 1px solid #e4e4e7; }
+    .t2 .card { background: #ffffff; border: 1px solid #e4e4e7; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .t2 .wo-id { color: #2563eb; }
+    .t2 .meta { color: #52525b; }
+    .t2 .btn-primary { background: #2563eb; color: #ffffff; }
+    .t2 .btn-sec { background: #f4f4f5; color: #18181b; border: 1px solid #e4e4e7; }
+    .t2 .sla-risk { background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; }
+    .t2 .sla-ok { background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; }
+
+    /* Theme 3: Graphite & Signal Teal */
+    .t3 .phone { background: #f4f4f5; color: #18181b; }
+    .t3 .appbar { background: #18181b; color: #fafafa; border-bottom: 2px solid #0d9488; }
+    .t3 .card { background: #ffffff; border: 1px solid #d4d4d8; }
+    .t3 .wo-id { color: #0f766e; }
+    .t3 .meta { color: #52525b; }
+    .t3 .btn-primary { background: #0d9488; color: #ffffff; }
+    .t3 .btn-sec { background: #e4e4e7; color: #18181b; }
+    .t3 .sla-risk { background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .t3 .sla-ok { background: #f0fdfa; color: #115e59; border: 1px solid #5eead4; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Maintainly — Clean Industrial Theme Directions</h1>
+    <p class="sub">Mobile-first preview of Work Order cards, SLA status badges, and primary actions (shadcn/ui compatible).</p>
+  </header>
+
+  <div class="grid">
+    <!-- Option 1 -->
+    <div class="theme-wrap t1">
+      <div class="theme-title">1. Steel &amp; Safety Amber</div>
+      <div class="theme-desc">Dark slate header, cool steel canvas, high-visibility safety amber CTAs. Feels like modern field-ops &amp; plant maintenance.</div>
+      <div class="swatches">
+        <div class="swatch" style="background:#0f172a;color:#fff">#0F172A</div>
+        <div class="swatch" style="background:#f1f5f9;color:#0f172a">#F1F5F9</div>
+        <div class="swatch" style="background:#d97706;color:#fff">#D97706</div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><span>Maintainly</span><span>Tech · Ali</span></div>
+        <div class="body">
+          <div class="card">
+            <div class="row">
+              <span class="wo-id">WO-1042 · HVAC</span>
+              <span class="badge sla-risk">SLA At Risk · 42m</span>
+            </div>
+            <div class="title">Chiller Unit #2 pressure drop</div>
+            <div class="meta">North Plant › Bldg B › Basement › Mech Rm</div>
+            <div class="btn-row">
+              <button class="btn btn-primary">Start Work</button>
+              <button class="btn btn-sec">Put On Hold</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row">
+              <span class="wo-id">WO-1039 · PM</span>
+              <span class="badge sla-ok">On Track · 2d</span>
+            </div>
+            <div class="title">Monthly AHU filter inspection</div>
+            <div class="meta">North Plant › Bldg A › Roof</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Option 2 -->
+    <div class="theme-wrap t2">
+      <div class="theme-title">2. Blueprint &amp; Cobalt</div>
+      <div class="theme-desc">Crisp white/zinc surfaces, sharp 1px borders, precision cobalt blue CTAs. Closest to stock shadcn/ui with an engineering blueprint feel.</div>
+      <div class="swatches">
+        <div class="swatch" style="background:#ffffff;color:#09090b">#FFFFFF</div>
+        <div class="swatch" style="background:#f4f4f5;color:#09090b">#F4F4F5</div>
+        <div class="swatch" style="background:#2563eb;color:#fff">#2563EB</div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><span>Maintainly</span><span>Tech · Ali</span></div>
+        <div class="body">
+          <div class="card">
+            <div class="row">
+              <span class="wo-id">WO-1042 · HVAC</span>
+              <span class="badge sla-risk">SLA At Risk · 42m</span>
+            </div>
+            <div class="title">Chiller Unit #2 pressure drop</div>
+            <div class="meta">North Plant › Bldg B › Basement › Mech Rm</div>
+            <div class="btn-row">
+              <button class="btn btn-primary">Start Work</button>
+              <button class="btn btn-sec">Put On Hold</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row">
+              <span class="wo-id">WO-1039 · PM</span>
+              <span class="badge sla-ok">On Track · 2d</span>
+            </div>
+            <div class="title">Monthly AHU filter inspection</div>
+            <div class="meta">North Plant › Bldg A › Roof</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Option 3 -->
+    <div class="theme-wrap t3">
+      <div class="theme-title">3. Graphite &amp; Signal Teal</div>
+      <div class="theme-desc">Charcoal top bar with a signal-teal accent, neutral zinc cards, reserved red/amber strictly for SLA risk &amp; breach.</div>
+      <div class="swatches">
+        <div class="swatch" style="background:#18181b;color:#fff">#18181B</div>
+        <div class="swatch" style="background:#f4f4f5;color:#18181b">#F4F4F5</div>
+        <div class="swatch" style="background:#0d9488;color:#fff">#0D9488</div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><span>Maintainly</span><span>Tech · Ali</span></div>
+        <div class="body">
+          <div class="card">
+            <div class="row">
+              <span class="wo-id">WO-1042 · HVAC</span>
+              <span class="badge sla-risk">Breached · -18m</span>
+            </div>
+            <div class="title">Chiller Unit #2 pressure drop</div>
+            <div class="meta">North Plant › Bldg B › Basement › Mech Rm</div>
+            <div class="btn-row">
+              <button class="btn btn-primary">Start Work</button>
+              <button class="btn btn-sec">Put On Hold</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row">
+              <span class="wo-id">WO-1039 · PM</span>
+              <span class="badge sla-ok">On Track · 2d</span>
+            </div>
+            <div class="title">Monthly AHU filter inspection</div>
+            <div class="meta">North Plant › Bldg A › Roof</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

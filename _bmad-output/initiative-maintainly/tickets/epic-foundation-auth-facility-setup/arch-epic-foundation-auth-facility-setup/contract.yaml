@@ -1,0 +1,131 @@
+openapi: 3.1.0
+info:
+  title: Maintainly Epic 1 — Foundation, Auth & Facility Setup Contract
+  version: 1.0.0
+  description: Canonical REST seams for identity, locations, assets, and shared BFF auth cookies.
+paths:
+  /auth/login:
+    post:
+      summary: Authenticate user and issue access + refresh tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        "200":
+          description: Authenticated (BFF sets httpOnly maintainly_access & maintainly_refresh cookies)
+        "401":
+          description: Invalid credentials or inactive user
+  /auth/refresh:
+    post:
+      summary: Rotate refresh token and issue new token pair
+      responses:
+        "200":
+          description: Rotated token pair
+        "401":
+          description: Expired, revoked, or reused refresh token
+  /auth/logout:
+    post:
+      summary: Revoke current refresh token and clear BFF cookies
+      responses:
+        "204":
+          description: Logged out
+  /auth/me:
+    get:
+      summary: Return current authenticated user profile
+      responses:
+        "200":
+          description: Current user ({ id, email, name, role, active })
+  /users:
+    get:
+      summary: List users (ADMIN only)
+      responses:
+        "200":
+          description: Array of user summaries
+    post:
+      summary: Create user with role and temporary password (ADMIN only)
+      responses:
+        "201":
+          description: Created user
+        "409":
+          description: Duplicate email
+  /users/{id}:
+    patch:
+      summary: Update user role, name, or active status (ADMIN only; deactivating revokes all refresh tokens)
+      responses:
+        "200":
+          description: Updated user
+  /locations/tree:
+    get:
+      summary: Return nested Site -> Building -> Floor -> Room tree
+      responses:
+        "200":
+          description: Location tree
+  /locations:
+    post:
+      summary: Create location node enforcing strict 4-level hierarchy (ADMIN only)
+      responses:
+        "201":
+          description: Created location
+        "409":
+          description: Duplicate location code or invalid parent level
+  /locations/{id}:
+    patch:
+      summary: Rename or update location code (ADMIN only)
+      responses:
+        "200":
+          description: Updated location
+    delete:
+      summary: Delete leaf location (ADMIN only; 409 if children, assets, or work orders exist)
+      responses:
+        "204":
+          description: Deleted
+        "409":
+          description: Location has children, assets, or work orders
+  /assets:
+    get:
+      summary: List assets filtered by locationId, status, or search
+      responses:
+        "200":
+          description: Array of assets
+    post:
+      summary: Register asset at a location (ADMIN only)
+      responses:
+        "201":
+          description: Created asset
+  /assets/{id}:
+    patch:
+      summary: Update asset metadata or status including RETIRED (ADMIN only)
+      responses:
+        "200":
+          description: Updated asset
+  /asset-types:
+    get:
+      summary: List asset types
+      responses:
+        "200":
+          description: Array of AssetType records
+    post:
+      summary: Create asset type inline (ADMIN only)
+      responses:
+        "201":
+          description: Created AssetType
+        "409":
+          description: Duplicate name
+  /categories:
+    get:
+      summary: List work-order categories
+      responses:
+        "200":
+          description: Array of Category records
+    post:
+      summary: Create work-order category (ADMIN only)
+      responses:
+        "201":
+          description: Created Category

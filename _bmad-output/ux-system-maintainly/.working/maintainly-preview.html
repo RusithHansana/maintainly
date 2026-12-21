@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maintainly — Interactive UI/UX Preview (Graphite & Signal Teal)</title>
+  <style>
+    :root {
+      --canvas: #F4F4F5;
+      --card: #FFFFFF;
+      --muted: #E4E4E7;
+      --chrome: #18181B;
+      --chrome-fg: #FAFAFA;
+      --text: #18181B;
+      --text-sec: #52525B;
+      --border: #D4D4D8;
+      --primary: #0D9488;
+      --primary-hover: #0F766E;
+      --track-bg: #F0FDFA; --track-fg: #115E59; --track-bd: #5EEAD4;
+      --risk-bg: #FEF3C7; --risk-fg: #92400E; --risk-bd: #FCD34D;
+      --breach-bg: #FEF2F2; --breach-fg: #B91C1C; --breach-bd: #FCA5A5;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #09090B;
+      color: #FAFAFA;
+      padding: 20px;
+      line-height: 1.45;
+    }
+    .toolbar {
+      max-width: 1160px;
+      margin: 0 auto 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .toolbar h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .toolbar p { font-size: 13px; color: #A1A1AA; }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn {
+      padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 600;
+      border: 1px solid #3F3F46; background: #18181B; color: #E4E4E7; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    .stage { max-width: 1160px; margin: 0 auto; }
+    .hidden { display: none !important; }
+
+    /* Mobile Frame */
+    .mobile-shell {
+      width: 390px;
+      max-width: 100%;
+      margin: 0 auto;
+      background: var(--canvas);
+      color: var(--text);
+      border-radius: 16px;
+      overflow: hidden;
+      border: 4px solid #27272A;
+      display: flex;
+      flex-direction: column;
+      min-height: 680px;
+      position: relative;
+    }
+    .app-bar {
+      background: var(--chrome);
+      color: var(--chrome-fg);
+      border-bottom: 2px solid var(--primary);
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .app-bar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+    .role-pill {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 9999px;
+      background: #27272A; color: #5EEAD4; border: 1px solid #3F3F46;
+    }
+    .mobile-content { padding: 12px; flex: 1; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+    .filter-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+    .chip {
+      font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 9999px;
+      background: #fff; border: 1px solid var(--border); color: var(--text-sec); cursor: pointer; white-space: nowrap;
+    }
+    .chip.active { background: var(--chrome); color: #fff; border-color: var(--chrome); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .wo-id { color: #0F766E; }
+    .badge {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 9999px;
+      border: 1px solid transparent; white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .badge-track { background: var(--track-bg); color: var(--track-fg); border-color: var(--track-bd); }
+    .badge-risk { background: var(--risk-bg); color: var(--risk-fg); border-color: var(--risk-bd); }
+    .badge-breach { background: var(--breach-bg); color: var(--breach-fg); border-color: var(--breach-bd); }
+    .badge-hold { background: var(--muted); color: #3F3F46; border-color: #A1A1AA; }
+    .card-title { font-size: 15px; font-weight: 600; color: var(--text); }
+    .meta { font-size: 12px; color: var(--text-sec); }
+    .btn-row { display: flex; gap: 8px; margin-top: 4px; }
+    .btn {
+      min-height: 44px; padding: 0 14px; border-radius: 6px; font-size: 13px; font-weight: 600;
+      border: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: 1;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: var(--muted); color: var(--text); }
+    .btn-sm { min-height: 34px; font-size: 12px; flex: 0 0 auto; padding: 0 10px; }
+    .bottom-nav {
+      background: #fff; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(3, 1fr); height: 60px;
+    }
+    .nav-item {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 600; color: var(--text-sec); gap: 2px;
+    }
+    .nav-item.active { color: var(--primary); }
+
+    /* Modal inside mobile */
+    .modal-backdrop {
+      position: absolute; inset: 0; background: rgba(9,9,11,0.55);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal {
+      background: #fff; border-radius: 10px; padding: 16px; width: 100%;
+      border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal h3 { font-size: 15px; font-weight: 700; }
+    .modal textarea {
+      width: 100%; min-height: 76px; border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px; font-family: inherit; font-size: 13px;
+    }
+
+    /* Desktop Frame */
+    .desktop-shell {
+      background: var(--canvas);
+      color: var(--text);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #27272A;
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      min-height: 620px;
+    }
+    .sidebar {
+      background: var(--chrome);
+      color: var(--chrome-fg);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-right: 1px solid #27272A;
+    }
+    .sidebar .brand { font-size: 16px; font-weight: 700; padding: 4px 8px 14px; border-bottom: 1px solid #27272A; margin-bottom: 6px; }
+    .side-link {
+      padding: 9px 10px; border-radius: 6px; font-size: 13px; font-weight: 500; color: #D4D4D8;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .side-link.active { background: #27272A; color: #fff; border-left: 3px solid var(--primary); }
+    .desktop-main { display: flex; flex-direction: column; }
+    .top-util {
+      background: #fff; border-bottom: 1px solid var(--border);
+      padding: 12px 24px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .desktop-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 18px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .kpi { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+    .kpi-label { font-size: 12px; color: var(--text-sec); font-weight: 500; }
+    .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .table-card { background: #fff; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .table-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; padding: 10px 16px; background: #FAFAFA; color: var(--text-sec); font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--border); }
+    td { padding: 11px 16px; border-bottom: 1px solid #F4F4F5; vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    @media (max-width: 760px) {
+      .desktop-shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div>
+      <h1>Maintainly — Interactive UI/UX Preview</h1>
+      <p>Graphite &amp; Signal Teal · Mobile-first Technician view &amp; Desktop Manager view</p>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchView('mobile', this)">Mobile · Technician</button>
+      <button class="tab-btn" onclick="switchView('desktop', this)">Desktop · Manager</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <!-- MOBILE TECHNICIAN VIEW -->
+    <div id="view-mobile" class="mobile-shell">
+      <div class="app-bar">
+        <span class="brand">Maintainly <span class="role-pill">Technician</span></span>
+        <span class="mono" style="font-size:12px;color:#D4D4D8;">🔔 2</span>
+      </div>
+
+      <div class="mobile-content">
+        <div class="filter-row">
+          <span class="chip active">My Jobs (3)</span>
+          <span class="chip">In Progress (1)</span>
+          <span class="chip">On Hold (1)</span>
+        </div>
+
+        <div class="card" id="wo-1042">
+          <div class="row-between">
+            <span class="mono wo-id">WO-1042 · HVAC</span>
+            <span class="badge badge-breach" id="sla-1042">Breached · -18m</span>
+          </div>
+          <div class="card-title">Chiller Unit #2 pressure drop</div>
+          <div class="meta">North Plant › Bldg B › Basement › Mech Rm</div>
+          <div class="meta" id="status-1042">Status: <strong>Assigned</strong> · Priority: Critical (24x7)</div>
+          <div class="btn-row" id="actions-1042">
+            <button class="btn btn-primary" onclick="startWork()">Start Work</button>
+            <button class="btn btn-secondary" onclick="openHold()">Put On Hold</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <span class="mono wo-id">WO-1039 · PM</span>
+            <span class="badge badge-track">On Track · 2d</span>
+          </div>
+          <div class="card-title">Monthly AHU filter inspection</div>
+          <div class="meta">North Plant › Bldg A › Roof</div>
+          <div class="meta">Status: <strong>In Progress</strong> · Checklist 2/4</div>
+          <div class="btn-row">
+            <button class="btn btn-secondary">Resume Checklist</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <span class="mono wo-id">WO-1035 · Electrical</span>
+            <span class="badge badge-hold">On Hold · Paused</span>
+          </div>
+          <div class="card-title">Loading dock bay 3 breaker trip</div>
+          <div class="meta">Reason: Waiting for 60A replacement breaker</div>
+        </div>
+      </div>
+
+      <div class="bottom-nav">
+        <div class="nav-item active"><span>🔧</span><span>My Jobs</span></div>
+        <div class="nav-item"><span>📋</span><span>All Open</span></div>
+        <div class="nav-item"><span>🔔</span><span>Alerts</span></div>
+      </div>
+
+      <!-- Put On Hold Dialog -->
+      <div id="hold-modal" class="modal-backdrop hidden">
+        <div class="modal">
+          <h3>Put WO-1042 On Hold</h3>
+          <p class="meta">SLA resolution clock pauses while on hold. A reason is required.</p>
+          <textarea id="hold-reason" placeholder="e.g., Waiting for replacement pressure sensor..."></textarea>
+          <div class="btn-row">
+            <button class="btn btn-secondary" onclick="closeHold()">Cancel</button>
+            <button class="btn btn-primary" onclick="confirmHold()">Confirm Hold</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DESKTOP MANAGER VIEW -->
+    <div id="view-desktop" class="desktop-shell hidden">
+      <aside class="sidebar">
+        <div class="brand">Maintainly</div>
+        <div class="side-link active"><span>Dashboard</span><span></span></div>
+        <div class="side-link"><span>Work Orders</span><span class="mono" style="color:#5EEAD4">14</span></div>
+        <div class="side-link"><span>Assets &amp; Locations</span></div>
+        <div class="side-link"><span>PM Schedules</span></div>
+        <div class="side-link"><span>Admin &amp; SLA</span></div>
+      </aside>
+      <div class="desktop-main">
+        <div class="top-util">
+          <div>
+            <strong style="font-size:15px;">Operations Dashboard &amp; Triage</strong>
+            <span class="meta" style="margin-left:8px;">Mon–Fri 08:00–17:00 + 24x7 Critical</span>
+          </div>
+          <button class="btn btn-primary btn-sm">+ New Request</button>
+        </div>
+        <div class="desktop-body">
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="kpi-label">Open Work Orders</div>
+              <div class="kpi-val">14</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">Needs Triage (New)</div>
+              <div class="kpi-val" style="color:var(--primary)">3</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">SLA Breached</div>
+              <div class="kpi-val" style="color:#B91C1C">2</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">SLA Compliance (30d)</div>
+              <div class="kpi-val">91.4%</div>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-head">
+              <strong style="font-size:14px;">Triage &amp; Active Queue</strong>
+              <span class="meta">TanStack Table · Filter: Open</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Title &amp; Location</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  <th>SLA</th>
+                  <th>Assignee</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono wo-id">WO-1044</td>
+                  <td><strong>Main lobby AC not cooling</strong><div class="meta">HQ › Floor 1 › Lobby</div></td>
+                  <td>—</td>
+                  <td><span class="badge badge-hold">New</span></td>
+                  <td><span class="badge badge-risk">At Risk · 35m</span></td>
+                  <td>Unassigned</td>
+                  <td><button class="btn btn-primary btn-sm">Triage &amp; Assign</button></td>
+                </tr>
+                <tr>
+                  <td class="mono wo-id">WO-1042</td>
+                  <td><strong>Chiller Unit #2 pressure drop</strong><div class="meta">North Plant › Bldg B › Mech Rm</div></td>
+                  <td>Critical</td>
+                  <td>Assigned</td>
+                  <td><span class="badge badge-breach">Breached · -18m</span></td>
+                  <td>Ali R.</td>
+                  <td><button class="btn btn-secondary btn-sm">View</button></td>
+                </tr>
+                <tr>
+                  <td class="mono wo-id">WO-1040</td>
+                  <td><strong>Restroom sink leak</strong><div class="meta">HQ › Floor 2 › West Wing</div></td>
+                  <td>Medium</td>
+                  <td>Completed</td>
+                  <td><span class="badge badge-track">On Track</span></td>
+                  <td>Maya K.</td>
+                  <td><button class="btn btn-primary btn-sm">Verify</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function switchView(view, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('view-mobile').classList.toggle('hidden', view !== 'mobile');
+      document.getElementById('view-desktop').classList.toggle('hidden', view !== 'desktop');
+    }
+    function startWork() {
+      document.getElementById('status-1042').innerHTML = 'Status: <strong>In Progress</strong> · Response clock stopped';
+      document.getElementById('actions-1042').innerHTML =
+        '<button class="btn btn-primary" onclick="alert(\'Opens completion notes + photo upload\')">Complete</button>' +
+        '<button class="btn btn-secondary" onclick="openHold()">Put On Hold</button>';
+    }
+    function openHold() {
+      document.getElementById('hold-modal').classList.remove('hidden');
+    }
+    function closeHold() {
+      document.getElementById('hold-modal').classList.add('hidden');
+    }
+    function confirmHold() {
+      const reason = document.getElementById('hold-reason').value.trim();
+      if (!reason) { alert('Hold reason is required.'); return; }
+      document.getElementById('sla-1042').className = 'badge badge-hold';
+      document.getElementById('sla-1042').textContent = 'On Hold · Paused';
+      document.getElementById('status-1042').innerHTML = 'Status: <strong>On Hold</strong> · ' + reason;
+      document.getElementById('actions-1042').innerHTML =
+        '<button class="btn btn-primary" onclick="startWork()">Resume Work</button>';
+      closeHold();
+    }
+  </script>
+</body>
+</html>

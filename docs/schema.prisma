@@ -1,0 +1,360 @@
+// Maintainly: draft Prisma schema (apps/api/prisma/schema.prisma)
+// Draft v0.1. Not yet run through `prisma validate`.
+// The generator and datasource blocks depend on the Prisma version you scaffold with; adjust then.
+// Remember: these are persistence models. The domain entities are separate classes,
+// and repositories in the infrastructure layer map between the two.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Enums ----------
+
+enum Role {
+  REQUESTER
+  MANAGER
+  TECHNICIAN
+  ADMIN
+}
+
+enum LocationType {
+  SITE
+  BUILDING
+  FLOOR
+  ROOM
+}
+
+enum AssetStatus {
+  ACTIVE
+  UNDER_MAINTENANCE
+  OUT_OF_SERVICE
+  RETIRED
+}
+
+enum Priority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum WorkOrderStatus {
+  NEW
+  ASSIGNED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  VERIFIED
+  CANCELLED
+}
+
+enum WorkOrderSource {
+  REQUEST
+  PREVENTIVE
+}
+
+enum CalendarKind {
+  BUSINESS_HOURS
+  ALWAYS_ON
+}
+
+enum IntervalUnit {
+  DAY
+  MONTH
+}
+
+enum NotificationType {
+  WORK_ORDER_ASSIGNED
+  STATUS_CHANGED
+  SLA_AT_RISK
+  SLA_BREACHED
+}
+
+// ---------- Identity ----------
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens   RefreshToken[]
+  requestedOrders WorkOrder[]    @relation("Requester")
+  assignedOrders  WorkOrder[]    @relation("Assignee")
+  comments        Comment[]
+  attachments     Attachment[]
+  notifications   Notification[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------- Locations and assets ----------
+
+model Location {
+  id       String       @id @default(uuid()) @db.Uuid
+  parentId String?      @db.Uuid
+  type     LocationType
+  name     String
+  code     String?      @unique
+
+  parent     Location?   @relation("LocationTree", fields: [parentId], references: [id])
+  children   Location[]  @relation("LocationTree")
+  assets     Asset[]
+  workOrders WorkOrder[]
+
+  @@index([parentId])
+}
+
+// Asset types and request categories are data, not hardcoded enums.
+model AssetType {
+  id     String  @id @default(uuid()) @db.Uuid
+  name   String  @unique
+  assets Asset[]
+}
+
+model Category {
+  id         String      @id @default(uuid()) @db.Uuid
+  name       String      @unique
+  workOrders WorkOrder[]
+}
+
+model Asset {
+  id           String      @id @default(uuid()) @db.Uuid
+  name         String
+  assetTypeId  String      @db.Uuid
+  locationId   String      @db.Uuid
+  serialNumber String?
+  installDate  DateTime?   @db.Date
+  status       AssetStatus @default(ACTIVE)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  assetType  AssetType             @relation(fields: [assetTypeId], references: [id])
+  location   Location              @relation(fields: [locationId], references: [id])
+  workOrders WorkOrder[]
+  schedules  MaintenanceSchedule[]
+
+  @@index([locationId])
+}
+
+// ---------- Work orders ----------
+
+model WorkOrder {
+  id          String          @id @default(uuid()) @db.Uuid
+  number      Int             @unique @default(autoincrement()) // displayed as WO-0001
+  title       String
+  description String
+  source      WorkOrderSource @default(REQUEST)
+  priority    Priority
+  status      WorkOrderStatus @default(NEW)
+
+  categoryId  String? @db.Uuid
+  locationId  String  @db.Uuid
+  assetId     String? @db.Uuid
+  requesterId String? @db.Uuid
+  assigneeId  String? @db.Uuid
+
+  holdReason      String?
+  completionNotes String?
+
+  // Preventive maintenance link. The unique pair below makes generation idempotent.
+  scheduleId   String?   @db.Uuid
+  scheduledFor DateTime? @db.Date
+
+  // SLA snapshot: copied from the policy at creation so later policy edits
+  // do not change existing work orders.
+  slaCalendar              CalendarKind
+  responseTargetMinutes    Int
+  resolutionTargetMinutes  Int
+  atRiskThresholdPercent   Int          @default(80)
+
+  // SLA clock state
+  responseDueAt            DateTime
+  resolutionDueAt          DateTime
+  respondedAt              DateTime?
+  resolvedAt               DateTime?
+  holdStartedAt            DateTime?
+  pausedWorkingMinutes     Int          @default(0)
+
+  // Idempotent alert flags
+  responseAtRiskNotifiedAt   DateTime?
+  responseBreachedNotifiedAt DateTime?
+  resolutionAtRiskNotifiedAt DateTime?
+  resolutionBreachedNotifiedAt DateTime?
+
+  version   Int      @default(0) // optimistic locking
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  category    Category?            @relation(fields: [categoryId], references: [id])
+  location    Location             @relation(fields: [locationId], references: [id])
+  asset       Asset?               @relation(fields: [assetId], references: [id])
+  requester   User?                @relation("Requester", fields: [requesterId], references: [id])
+  assignee    User?                @relation("Assignee", fields: [assigneeId], references: [id])
+  schedule    MaintenanceSchedule? @relation(fields: [scheduleId], references: [id])
+  history     WorkOrderStatusHistory[]
+  checklist   ChecklistItem[]
+  comments    Comment[]
+  attachments Attachment[]
+
+  @@unique([scheduleId, scheduledFor])
+  @@index([status, resolutionDueAt]) // SLA monitoring job
+  @@index([status, responseDueAt])   // SLA monitoring job
+  @@index([assigneeId, status])      // technician "my jobs"
+  @@index([requesterId])
+  @@index([locationId])
+  @@index([assetId])
+}
+
+// Append-only. Part of the WorkOrder aggregate.
+model WorkOrderStatusHistory {
+  id          String           @id @default(uuid()) @db.Uuid
+  workOrderId String           @db.Uuid
+  fromStatus  WorkOrderStatus?
+  toStatus    WorkOrderStatus
+  actorId     String           @db.Uuid
+  reason      String?
+  createdAt   DateTime         @default(now())
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  @@index([workOrderId, createdAt])
+}
+
+model ChecklistItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  workOrderId String    @db.Uuid
+  position    Int
+  label       String
+  required    Boolean   @default(true)
+  done        Boolean   @default(false)
+  doneAt      DateTime?
+  doneById    String?   @db.Uuid
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  @@index([workOrderId])
+}
+
+// Comments and attachments live outside the aggregate on purpose.
+model Comment {
+  id          String   @id @default(uuid()) @db.Uuid
+  workOrderId String   @db.Uuid
+  authorId    String   @db.Uuid
+  body        String
+  createdAt   DateTime @default(now())
+
+  workOrder WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id])
+
+  @@index([workOrderId, createdAt])
+}
+
+model Attachment {
+  id           String   @id @default(uuid()) @db.Uuid
+  workOrderId  String   @db.Uuid
+  uploadedById String   @db.Uuid
+  storageKey   String   @unique
+  fileName     String
+  contentType  String
+  sizeBytes    Int
+  createdAt    DateTime @default(now())
+
+  workOrder  WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  uploadedBy User      @relation(fields: [uploadedById], references: [id])
+
+  @@index([workOrderId])
+}
+
+// ---------- SLA configuration ----------
+
+model SlaPolicy {
+  priority               Priority     @id
+  responseMinutes        Int
+  resolutionMinutes      Int
+  calendar               CalendarKind
+  atRiskThresholdPercent Int          @default(80)
+}
+
+// Singleton row (id is always 1).
+model BusinessCalendarSetting {
+  id          Int      @id @default(1)
+  workingDays Int[]    // ISO weekdays, 1 = Monday ... 7 = Sunday
+  startMinute Int      // minutes after midnight, e.g. 480 = 08:00
+  endMinute   Int      // e.g. 1020 = 17:00
+  timeZone    String   // IANA name
+  updatedAt   DateTime @updatedAt
+}
+
+// ---------- Preventive maintenance ----------
+
+model MaintenanceSchedule {
+  id                String       @id @default(uuid()) @db.Uuid
+  assetId           String       @db.Uuid
+  title             String
+  description       String?
+  priority          Priority
+  intervalValue     Int
+  intervalUnit      IntervalUnit
+  leadTimeDays      Int          @default(7)
+  nextDueDate       DateTime     @db.Date
+  checklistTemplate Json         // [{ "label": "...", "required": true }]
+  active            Boolean      @default(true)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  asset      Asset       @relation(fields: [assetId], references: [id])
+  workOrders WorkOrder[]
+
+  @@index([active, nextDueDate]) // nightly generation job
+  @@index([assetId])
+}
+
+// ---------- Cross-cutting ----------
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @db.Uuid
+  type        NotificationType
+  workOrderId String?          @db.Uuid
+  payload     Json
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+// Written from domain events. Append-only.
+model AuditEntry {
+  id         String   @id @default(uuid()) @db.Uuid
+  entityType String
+  entityId   String   @db.Uuid
+  action     String
+  actorId    String?  @db.Uuid
+  changes    Json
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+}
