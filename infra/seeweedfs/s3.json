@@ -1,0 +1,20 @@
+{
+    "identities": [
+        {
+            "name": "maintainly-dev",
+            "credentials": [
+                {
+                    "accessKey": "maintainly",
+                    "secretKey": "maintainly_dev_secret"
+                }
+            ],
+            "actions": [
+                "Admin",
+                "Read",
+                "Write",
+                "List",
+                "Tagging"
+            ]
+        }
+    ]
+}
