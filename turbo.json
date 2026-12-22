@@ -1,35 +1,47 @@
 {
-    "$schema": "https://turborepo.dev/schema.json",
     "tasks": {
+        "db:generate": {
+            "cache": false,
+            "outputs": [
+                "src/generated/**"
+            ]
+        },
         "build": {
             "dependsOn": [
-                "^build"
+                "^build",
+                "db:generate"
             ],
             "outputs": [
+                "dist/**",
                 ".next/**",
-                "!.next/cache/**",
-                "!.next/dev/**",
-                "dist/**"
-            ]
-        },
-        "lint": {
-            "dependsOn": [
-                "^lint"
-            ]
-        },
-        "typecheck": {
-            "dependsOn": [
-                "^typecheck"
-            ]
-        },
-        "test": {
-            "dependsOn": [
-                "^build"
+                "!.next/cache/**"
             ]
         },
         "dev": {
             "cache": false,
-            "persistent": true
+            "persistent": true,
+            "dependsOn": [
+                "^build",
+                "db:generate"
+            ]
+        },
+        "lint": {
+            "dependsOn": [
+                "^build",
+                "db:generate"
+            ]
+        },
+        "typecheck": {
+            "dependsOn": [
+                "^build",
+                "db:generate"
+            ]
+        },
+        "test": {
+            "dependsOn": [
+                "^build",
+                "db:generate"
+            ]
         }
     }
 }
