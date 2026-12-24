@@ -1,0 +1,29 @@
+{
+    "name": "@maintainly/contracts",
+    "version": "0.0.0",
+    "private": true,
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./enums": {
+            "types": "./dist/enums.d.ts",
+            "default": "./dist/enums.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "dev": "tsc -p tsconfig.build.json --watch",
+        "typecheck": "tsc --noEmit",
+        "lint": "eslint src"
+    },
+    "devDependencies": {
+        "@maintainly/config": "workspace:*"
+    },
+    "dependencies": {
+        "zod": "^4.6.7"
+    }
+}
