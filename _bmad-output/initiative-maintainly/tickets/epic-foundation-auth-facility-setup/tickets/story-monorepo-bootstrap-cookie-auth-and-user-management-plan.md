@@ -3,8 +3,8 @@ title: 'Monorepo bootstrap, cookie auth, and user management'
 type: feature
 ticket: '1'
 created: '2026-12-21'
-status: draft
-baseline_revision: ''
+status: done
+baseline_revision: 'f40e18b143540277d1880dac409aed3f5d3ca8e5'
 route: full
 route_source: auto
 risk: medium
@@ -81,14 +81,14 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `packages/config/` -- Create Turborepo workspace and shared TS/ESLint/Prettier configs -- establishes monorepo build/lint/typecheck pipeline.
-- [ ] `docker-compose.yml`, `.env.example`, `.dependency-cruiser.cjs`, `.github/workflows/ci.yml` -- Provision Postgres, Redis, SeaweedFS (S3), and Mailpit with healthchecks; enforce Clean Architecture boundary rules and CI gates -- satisfies `E01-REQ-01`, `E01-REQ-03`, `INV-1`, `INV-4`.
-- [ ] `packages/contracts/` -- Create zero-dependency `enums.ts` and Zod auth/user DTO schemas -- shared contract source of truth per `AD-6` and `contract.yaml`.
-- [ ] `apps/api/prisma/schema.prisma`, `apps/api/prisma/seed.ts` -- Copy/validate draft schema and write idempotent upsert seed (4 roles, sample locations, asset types, categories, assets) -- satisfies `E01-REQ-02`, `OKR-1`.
-- [ ] `apps/api/src/shared/` -- Implement `Clock`, `FileStorage`, `EmailSender` ports and `SystemClock`, `S3FileStorage`, `SmtpEmailSender` adapters plus global exception filter, Zod config, and `nestjs-pino` logger -- satisfies `E01-REQ-04`, `INV-2`.
-- [ ] `apps/api/src/modules/identity/` -- Implement `identity` Clean Architecture layers (`User`, `RefreshToken`, SHA-256 hashing, 15m JWT / 7d refresh rotation, reuse revocation, atomic deactivation revocation, RBAC guards, controllers) -- satisfies `E01-REQ-05`, `E01-REQ-07`, `E01-REQ-08`, `E01-REQ-10`, `E01-REQ-10a`, `E01-REQ-10b`.
-- [ ] `apps/web/` -- Scaffold Next.js App Router + Tailwind + shadcn/ui theme tokens (`DESIGN.md`), BFF proxy `/api/auth/*` & `/api/users/*`, adaptive role shell with `403` guard, `/login`, `/admin/users`, and landing routes `/work-orders` & `/dashboard` -- satisfies `E01-REQ-05`–`E01-REQ-10b`, `INV-3`.
-- [ ] Unit & integration tests -- Add Jest unit tests for `identity` domain rules (rotation, reuse detection, deactivation revocation, password/active checks) and shared port adapter tests -- verifies I/O matrix and `OKR-3`.
+- [x] `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `packages/config/` -- Create Turborepo workspace and shared TS/ESLint/Prettier configs -- establishes monorepo build/lint/typecheck pipeline.
+- [x] `docker-compose.yml`, `.env.example`, `.dependency-cruiser.cjs`, `.github/workflows/ci.yml` -- Provision Postgres, Redis, SeaweedFS (S3), and Mailpit with healthchecks; enforce Clean Architecture boundary rules and CI gates -- satisfies `E01-REQ-01`, `E01-REQ-03`, `INV-1`, `INV-4`.
+- [x] `packages/contracts/` -- Create zero-dependency `enums.ts` and Zod auth/user DTO schemas -- shared contract source of truth per `AD-6` and `contract.yaml`.
+- [x] `apps/api/prisma/schema.prisma`, `apps/api/prisma/seed.ts` -- Copy/validate draft schema and write idempotent upsert seed (4 roles, sample locations, asset types, categories, assets) -- satisfies `E01-REQ-02`, `OKR-1`.
+- [x] `apps/api/src/shared/` -- Implement `Clock`, `FileStorage`, `EmailSender` ports and `SystemClock`, `S3FileStorage`, `SmtpEmailSender` adapters plus global exception filter, Zod config, and `nestjs-pino` logger -- satisfies `E01-REQ-04`, `INV-2`.
+- [x] `apps/api/src/modules/identity/` -- Implement `identity` Clean Architecture layers (`User`, `RefreshToken`, SHA-256 hashing, 15m JWT / 7d refresh rotation, reuse revocation, atomic deactivation revocation, RBAC guards, controllers) -- satisfies `E01-REQ-05`, `E01-REQ-07`, `E01-REQ-08`, `E01-REQ-10`, `E01-REQ-10a`, `E01-REQ-10b`.
+- [x] `apps/web/` -- Scaffold Next.js App Router + Tailwind + shadcn/ui theme tokens (`DESIGN.md`), BFF proxy `/api/auth/*` & `/api/users/*`, adaptive role shell with `403` guard, `/login`, `/admin/users`, and landing routes `/work-orders` & `/dashboard` -- satisfies `E01-REQ-05`–`E01-REQ-10b`, `INV-3`.
+- [x] Unit & integration tests -- Add Jest unit tests for `identity` domain rules (rotation, reuse detection, deactivation revocation, password/active checks) and shared port adapter tests -- verifies I/O matrix and `OKR-3`.
 
 **Acceptance Criteria:**
 - E01-REQ-01: WHEN `docker compose up` and `pnpm dev` run, all 4 infra healthchecks pass and API (`:3001`) + Web (`:3000`) respond.
@@ -100,7 +100,23 @@ context:
 
 ## Implementation Notes
 
+- Monorepo bootstrapped with pnpm 12.30.1, Turborepo 2.11.17, NestJS 12, Next.js 16.5.3 (Turbopack + `proxy.ts`), Prisma 7.10.1 (`prisma.config.ts` + `@prisma/adapter-pg`), and shadcn/ui on Tailwind v4.
+- Infra (`docker-compose.yaml`): PostgreSQL 18, Redis 8, SeaweedFS 4.53 (single container with `infra/seaweedfs/s3.json` mounted `:ro,Z` for Podman SELinux), and Mailpit.
+- Phase 6 (`apps/api/src/shared/`): Implemented `Clock`, `FileStorage`, `EmailSender` ports and `SystemClock`, `S3FileStorage`, `SmtpEmailSender` adapters, `PrismaService`, Zod `envSchema`, `DomainExceptionFilter`, `nestjs-pino` header redaction, `StandardSchemaValidationPipe`, unit tests, and `scripts/ports-smoke.ts`.
+- Phase 7 (`apps/api/src/modules/identity/`): Implemented Clean Architecture layers (`domain`, `application`, `infrastructure`, `presentation`, `identity.module.ts`) with Argon2id hashing, 15m JWT / 7d SHA-256 rotating refresh tokens, reuse detection committing revocation outside the UoW, atomic deactivation revocation, self-deactivate/demote guard, and in-memory fakes/unit tests.
+- Phase 8 (Architecture gate & CI): Added `.dependency-cruiser.cjs`, `tools/depcruise-selftest.mjs`, `tools/check-web-storage.mjs`, `globalPassThroughEnv: ["DATABASE_URL"]` in `turbo.json`, and `.github/workflows/ci.yml`.
+- Phase 9 (`apps/web/`): Integrated `@maintainly/web` into the workspace, applied `DESIGN.md` Graphite & Signal Teal tokens in `globals.css`, built BFF cookie/single-flight rotation library and `/api/auth/*` + `/api/users/*` handlers, `src/proxy.ts`, `AppShell`, `ForbiddenNotice`, `/login`, `/admin/users`, and landing placeholders. Added `export const instant = false;` to server auth gates for Next.js 16 Cache Components.
+- Verification: `pnpm depcruise` (0 violations), `pnpm depcruise:selftest` (caught injected `@prisma/client` import), `pnpm check:web-storage` (0 violations), `pnpm test` (7/7 suites, 27/27 tests passed), `pnpm typecheck` (5/5 Turbo tasks passed), `pnpm --filter @maintainly/web build` (14/14 routes passed), and manual browser/API walkthrough confirmed by user.
+
 ## Plan Change Log
+
+- **Deviation 1 (Enums as `const` objects):** Used `as const` objects with derived union types in `packages/contracts/src/enums.ts` instead of TS `enum`s for clean compatibility with Prisma 7 string-literal union types.
+- **Deviation 2 (Auth guards in `presentation/`):** Placed `JwtStrategy`, `JwtAuthGuard`, `RolesGuard`, `@Roles()`, and `@Public()` in `modules/identity/presentation/` so `presentation/` never imports `infrastructure/`.
+- **Deviation 3 (Module composition root):** Placed `identity.module.ts` at `modules/identity/` root as the sole composition root allowed to import from all four layers.
+- **Deviation 4 (`Asset.serialNumber @unique`):** Marked `serialNumber` unique in `apps/api/prisma/schema.prisma` so `prisma/seed.ts` can upsert assets idempotently.
+- **Deviation 5 (Prisma 7 config & adapter):** Updated `schema.prisma` to `prisma-client` generator (`moduleFormat = "cjs"`, output `../src/generated/prisma`), moved `url` to `prisma.config.ts`, and wired `@prisma/adapter-pg` in `PrismaService`.
+- **Deviation 6 (Built-in validation pipe):** Used NestJS 12's `StandardSchemaValidationPipe` with Zod schemas from `@maintainly/contracts` instead of `nestjs-zod` or `class-validator`.
+- **Deviation 7 (Phase ordering):** Implemented `.dependency-cruiser.cjs` and `.github/workflows/ci.yml` after `apps/api` existed (Phase 8) so the architecture gate could run against real modules immediately.
 
 ## Review Triage Log
 
