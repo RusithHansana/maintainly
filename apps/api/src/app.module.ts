@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { IdentityModule } from './modules/identity/identity.module';
 import { envSchema, type Env } from './shared/infrastructure/env';
 import { SharedModule } from './shared/shared.module';
 
@@ -26,6 +27,7 @@ import { SharedModule } from './shared/shared.module';
       }),
     }),
     SharedModule,
+    IdentityModule,
   ],
   controllers: [AppController],
   providers: [AppService],

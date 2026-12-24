@@ -5,6 +5,7 @@
     "exports": {
         "./tsconfig/base": "./tsconfig.base.json",
         "./eslint": "./eslint.base.mjs",
-        "./prettier": "./prettier.base.json"
+        "./eslint/base": "./eslint.base.mjs",
+        "./prettier": "./prettier.base.mjs"
     }
 }

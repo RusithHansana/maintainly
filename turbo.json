@@ -1,4 +1,7 @@
 {
+    "globalPassThroughEnv": [
+        "DATABASE_URL"
+    ],
     "tasks": {
         "db:generate": {
             "cache": false,
