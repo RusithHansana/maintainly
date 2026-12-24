@@ -1,0 +1,50 @@
+{
+    "globalPassThroughEnv": [
+        "DATABASE_URL"
+    ],
+    "tasks": {
+        "db:generate": {
+            "cache": false,
+            "outputs": [
+                "src/generated/**"
+            ]
+        },
+        "build": {
+            "dependsOn": [
+                "^build",
+                "db:generate"
+            ],
+            "outputs": [
+                "dist/**",
+                ".next/**",
+                "!.next/cache/**"
+            ]
+        },
+        "dev": {
+            "cache": false,
+            "persistent": true,
+            "dependsOn": [
+                "^build",
+                "db:generate"
+            ]
+        },
+        "lint": {
+            "dependsOn": [
+                "^build",
+                "db:generate"
+            ]
+        },
+        "typecheck": {
+            "dependsOn": [
+                "^build",
+                "db:generate"
+            ]
+        },
+        "test": {
+            "dependsOn": [
+                "^build",
+                "db:generate"
+            ]
+        }
+    }
+}

@@ -1,0 +1,11 @@
+{
+    "name": "@maintainly/config",
+    "version": "0.0.0",
+    "private": true,
+    "exports": {
+        "./tsconfig/base": "./tsconfig.base.json",
+        "./eslint": "./eslint.base.mjs",
+        "./eslint/base": "./eslint.base.mjs",
+        "./prettier": "./prettier.base.mjs"
+    }
+}

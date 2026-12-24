@@ -5,12 +5,13 @@
 // and repositories in the infrastructure layer map between the two.
 
 generator client {
-  provider = "prisma-client-js"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 // ---------- Enums ----------
@@ -143,7 +144,7 @@ model Asset {
   name         String
   assetTypeId  String      @db.Uuid
   locationId   String      @db.Uuid
-  serialNumber String?
+  serialNumber String?     @unique
   installDate  DateTime?   @db.Date
   status       AssetStatus @default(ACTIVE)
   createdAt    DateTime    @default(now())
