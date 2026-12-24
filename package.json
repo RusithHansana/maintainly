@@ -8,7 +8,7 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "turbo typecheck",
     "dev": "turbo dev",
     "build": "turbo build",
     "lint": "turbo lint",
