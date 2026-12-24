@@ -30,7 +30,7 @@ services:
     ports: ["127.0.0.1:8333:8333"]
     volumes:
       - seaweedfs-data:/data
-      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro,Z
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8333/healthz >/dev/null 2>&1 || exit 1"]
       interval: 5s
