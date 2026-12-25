@@ -3,6 +3,7 @@
 import type { UserDto } from '@maintainly/contracts';
 import { Role } from '@maintainly/contracts/enums';
 import {
+  Building2,
   ClipboardList,
   LayoutDashboard,
   LogOut,
@@ -27,6 +28,9 @@ function getNavItems(role: Role): NavItem[] {
     items.push({ href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard });
   }
   items.push({ href: '/work-orders', label: 'Work orders', icon: ClipboardList });
+  if (role === Role.MANAGER || role === Role.ADMIN) {
+    items.push({ href: '/assets', label: 'Assets', icon: Building2 });
+  }
   if (role === Role.ADMIN) {
     items.push({ href: '/admin/users', label: 'Users', icon: Users });
   }

@@ -1,5 +1,1 @@
-import { SetMetadata } from '@nestjs/common';
-import type { Role } from '@maintainly/contracts/enums';
-
-export const ROLES_KEY = 'roles';
-export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
+export { ROLES_KEY, Roles } from '../../../shared/presentation/roles.decorator';
