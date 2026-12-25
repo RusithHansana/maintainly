@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maintainly E02 — Work Order Lifecycle &amp; Field Execution (Interactive Prototype)</title>
+  <style>
+    :root {
+      --canvas: #F4F4F5;
+      --surface-card: #FFFFFF;
+      --surface-muted: #E4E4E7;
+      --chrome-bar: #18181B;
+      --chrome-foreground: #FAFAFA;
+      --text-primary: #18181B;
+      --text-secondary: #52525B;
+      --text-muted: #71717A;
+      --border-default: #D4D4D8;
+      --border-subtle: #E4E4E7;
+      --primary: #0D9488;
+      --primary-hover: #0F766E;
+      --primary-foreground: #FFFFFF;
+      --track-bg: #F0FDFA;
+      --track-text: #115E59;
+      --track-border: #5EEAD4;
+      --risk-bg: #FEF3C7;
+      --risk-text: #92400E;
+      --risk-border: #FCD34D;
+      --breach-bg: #FEF2F2;
+      --breach-text: #B91C1C;
+      --breach-border: #FCA5A5;
+      --hold-bg: #F4F4F5;
+      --hold-text: #3F3F46;
+      --hold-border: #A1A1AA;
+      --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-primary);
+      background: #09090B;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Prototype Switcher Bar (outside app chrome) */
+    .proto-bar {
+      background: #111113;
+      color: #E4E4E7;
+      border-bottom: 1px solid #27272A;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .proto-bar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .proto-label {
+      color: #A1A1AA;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-size: 11px;
+      margin-right: 2px;
+    }
+    .proto-btn {
+      background: #27272A;
+      color: #FAFAFA;
+      border: 1px solid #3F3F46;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .proto-btn:hover { background: #3F3F46; }
+    .proto-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #FFFFFF;
+    }
+    .proto-btn.warn.active {
+      background: #B45309;
+      border-color: #D97706;
+    }
+
+    /* Stage */
+    .stage {
+      flex: 1;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      background: #18181B;
+    }
+    .viewport-frame {
+      width: 100%;
+      max-width: 1280px;
+      min-height: 760px;
+      background: var(--canvas);
+      border-radius: 10px;
+      border: 1px solid #3F3F46;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: max-width 0.2s ease;
+    }
+    .viewport-frame.mobile {
+      max-width: 390px;
+      min-height: 780px;
+      border-radius: 24px;
+      border: 6px solid #27272A;
+    }
+
+    /* App Shell */
+    .shell {
+      display: flex;
+      flex: 1;
+      min-height: 760px;
+    }
+    .viewport-frame.mobile .shell {
+      flex-direction: column;
+      min-height: 768px;
+    }
+
+    /* Desktop Sidebar */
+    .sidebar {
+      width: 240px;
+      background: var(--chrome-bar);
+      color: var(--chrome-foreground);
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #27272A;
+      flex-shrink: 0;
+    }
+    .viewport-frame.mobile .sidebar { display: none; }
+    .brand-row {
+      height: 56px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 2px solid var(--primary);
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: var(--primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .nav-list { padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 6px;
+      color: #D4D4D8;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      text-align: left;
+      width: 100%;
+    }
+    .nav-item:hover { background: #27272A; color: #FFFFFF; }
+    .nav-item.active { background: #27272A; color: #FFFFFF; box-shadow: inset 3px 0 0 var(--primary); }
+    .sidebar-footer {
+      padding: 12px 16px;
+      border-top: 1px solid #27272A;
+      font-size: 12px;
+      color: #A1A1AA;
+    }
+
+    /* Main Column */
+    .main-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    /* Top App Bar */
+    .topbar {
+      height: 56px;
+      background: var(--surface-card);
+      border-bottom: 1px solid var(--border-default);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .viewport-frame.mobile .topbar {
+      background: var(--chrome-bar);
+      color: var(--chrome-foreground);
+      border-bottom: 2px solid var(--primary);
+      padding: 0 12px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .topbar-title {
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .role-chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: var(--surface-muted);
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .viewport-frame.mobile .role-chip {
+      background: #27272A;
+      color: #E4E4E7;
+    }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    /* Content Area */
+    .content {
+      flex: 1;
+      padding: 20px 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .viewport-frame.mobile .content {
+      padding: 12px;
+      padding-bottom: 84px;
+      gap: 12px;
+    }
+
+    /* Mobile Bottom Tab Bar */
+    .bottom-nav {
+      display: none;
+      height: 64px;
+      background: var(--chrome-bar);
+      border-top: 1px solid #27272A;
+      color: #A1A1AA;
+      position: sticky;
+      bottom: 0;
+      z-index: 20;
+      flex-shrink: 0;
+    }
+    .viewport-frame.mobile .bottom-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: #A1A1AA;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 11px;
+      font-weight: 500;
+      min-width: 64px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    .tab-btn.active { color: #5EEAD4; }
+    .tab-plus {
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      background: var(--primary);
+      color: #FFFFFF;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      line-height: 1;
+      font-weight: 600;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 0 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.12s ease;
+    }
+    .viewport-frame.mobile .btn { min-height: 44px; font-size: 14px; }
+    .btn-primary { background: var(--primary); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { background: #94A3B8; cursor: not-allowed; opacity: 0.7; }
+    .btn-secondary { background: var(--surface-muted); color: var(--text-primary); border-color: var(--border-default); }
+    .btn-secondary:hover { background: #D4D4D8; }
+    .btn-outline { background: var(--surface-card); color: var(--text-primary); border-color: var(--border-default); }
+    .btn-outline:hover { background: var(--canvas); }
+    .btn-danger { background: var(--breach-bg); color: var(--breach-text); border-color: var(--breach-border); }
+    .btn-danger:hover { background: #FEE2E2; }
+    .btn-ghost { background: transparent; color: var(--text-secondary); padding: 0 8px; }
+    .viewport-frame.mobile .topbar .btn-ghost { color: #FAFAFA; }
+    .btn-sm { min-height: 32px; padding: 0 10px; font-size: 12px; }
+    .viewport-frame.mobile .btn-sm { min-height: 44px; padding: 0 12px; font-size: 13px; }
+
+    /* Cards */
+    .card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .viewport-frame.mobile .card { padding: 12px; }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Badges & Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 12px; }
+    .pill-track { background: var(--track-bg); color: var(--track-text); border-color: var(--track-border); }
+    .pill-risk { background: var(--risk-bg); color: var(--risk-text); border-color: var(--risk-border); }
+    .pill-breach { background: var(--breach-bg); color: var(--breach-text); border-color: var(--breach-border); }
+    .pill-hold { background: var(--hold-bg); color: var(--hold-text); border-color: var(--hold-border); }
+    .pill-status { background: #F4F4F5; color: #18181B; border-color: #D4D4D8; }
+    .pill-status-active { background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE; }
+    .pill-status-done { background: var(--track-bg); color: var(--track-text); border-color: var(--track-border); }
+
+    /* Filters / Tabs */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .chip-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .chip {
+      padding: 6px 12px;
+      border-radius: 9999px;
+      border: 1px solid var(--border-default);
+      background: var(--surface-card);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .viewport-frame.mobile .chip { min-height: 36px; display: inline-flex; align-items: center; }
+    .chip.active {
+      background: var(--chrome-bar);
+      color: #FFFFFF;
+      border-color: var(--chrome-bar);
+    }
+
+    /* Form Controls */
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+    .input, .select, .textarea {
+      width: 100%;
+      border: 1px solid var(--border-default);
+      border-radius: 6px;
+      background: var(--surface-card);
+      color: var(--text-primary);
+      padding: 8px 10px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      min-height: 40px;
+    }
+    .viewport-frame.mobile .input,
+    .viewport-frame.mobile .select { min-height: 44px; font-size: 15px; }
+    .textarea { min-height: 84px; resize: vertical; }
+    .input:focus, .select:focus, .textarea:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+    }
+    .help-text { font-size: 12px; color: var(--text-muted); }
+    .err-text { font-size: 12px; color: var(--breach-text); font-weight: 500; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .viewport-frame.mobile .grid-2 { grid-template-columns: 1fr; }
+
+    /* Desktop Table */
+    .table-wrap {
+      background: var(--surface-card);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    .viewport-frame.mobile .table-wrap { display: none; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      background: #FAFAFA;
+      border-bottom: 1px solid var(--border-default);
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #F9FAFB; }
+
+    /* Mobile Card Stack */
+    .card-stack { display: none; flex-direction: column; gap: 10px; }
+    .viewport-frame.mobile .card-stack { display: flex; }
+    .wo-card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .wo-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .wo-card-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+    .wo-card-meta { font-size: 12px; color: var(--text-secondary); }
+    .wo-card-actions { display: flex; gap: 8px; margin-top: 2px; }
+    .wo-card-actions .btn { flex: 1; }
+
+    /* Detail Grid */
+    .detail-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .viewport-frame.mobile .detail-grid { grid-template-columns: 1fr; gap: 12px; }
+    .stack { display: flex; flex-direction: column; gap: 14px; }
+
+    /* Conflict Banner */
+    .banner-conflict {
+      background: var(--risk-bg);
+      border: 1px solid var(--risk-border);
+      color: var(--risk-text);
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .banner-conflict strong { display: block; font-size: 13px; }
+
+    /* Action Bar */
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* Checklist */
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      background: #FAFAFA;
+      cursor: pointer;
+    }
+    .viewport-frame.mobile .check-row { min-height: 44px; }
+    .check-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary); cursor: pointer; }
+    .check-row.done span { text-decoration: line-through; color: var(--text-muted); }
+
+    /* Photo Grid */
+    .dropzone {
+      border: 2px dashed var(--border-default);
+      border-radius: 8px;
+      padding: 16px;
+      text-align: center;
+      background: #FAFAFA;
+      cursor: pointer;
+    }
+    .dropzone:hover { border-color: var(--primary); background: var(--track-bg); }
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .photo-tile {
+      border: 1px solid var(--border-default);
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--surface-card);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .photo-thumb {
+      height: 82px;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+    .photo-thumb.failed {
+      background: var(--breach-bg);
+      color: var(--breach-text);
+      border-bottom: 1px solid var(--breach-border);
+      padding: 6px;
+      text-align: center;
+    }
+    .photo-meta {
+      padding: 6px 8px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .progress-track { height: 4px; background: var(--surface-muted); border-radius: 9999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); width: 64%; }
+
+    /* Comments & Timeline */
+    .comment-item {
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: #FAFAFA;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .timeline-item {
+      position: relative;
+      padding-left: 18px;
+      padding-bottom: 12px;
+      border-left: 2px solid var(--border-default);
+      font-size: 12px;
+    }
+    .timeline-item:last-child { border-left-color: transparent; padding-bottom: 0; }
+    .timeline-dot {
+      position: absolute;
+      left: -6px;
+      top: 3px;
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background: var(--primary);
+      border: 2px solid #FFFFFF;
+    }
+
+    /* Dialog Overlay (single-overlay rule) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 9, 11, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 40;
+    }
+    .dialog {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-default);
+      border-radius: 10px;
+      padding: 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .dialog h3 { font-size: 16px; font-weight: 700; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    /* Empty / Skeleton / 403 */
+    .empty-box {
+      background: var(--surface-card);
+      border: 1px dashed var(--border-default);
+      border-radius: 8px;
+      padding: 36px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .skel {
+      background: linear-gradient(90deg, #E4E4E7 25%, #F4F4F5 50%, #E4E4E7 75%);
+      border-radius: 6px;
+      height: 14px;
+    }
+    .toast {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      background: var(--chrome-bar);
+      color: #FAFAFA;
+      border-left: 3px solid var(--primary);
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+      z-index: 50;
+    }
+    .viewport-frame.mobile .toast { bottom: 76px; left: 12px; right: 12px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <div class="proto-bar-group">
+      <span class="proto-label">Screen</span>
+      <button class="proto-btn active" data-screen="list">Work Orders</button>
+      <button class="proto-btn" data-screen="new">New Request</button>
+      <button class="proto-btn" data-screen="detail">Detail (WO-1042)</button>
+      <button class="proto-btn" data-screen="states">Empty / Loading / 403</button>
+    </div>
+    <div class="proto-bar-group">
+      <span class="proto-label">Role</span>
+      <button class="proto-btn" data-role="MANAGER">Manager</button>
+      <button class="proto-btn active" data-role="TECHNICIAN">Technician</button>
+      <button class="proto-btn" data-role="REQUESTER">Requester</button>
+    </div>
+    <div class="proto-bar-group">
+      <span class="proto-label">Viewport</span>
+      <button class="proto-btn active" data-vp="mobile">Mobile 390px</button>
+      <button class="proto-btn" data-vp="desktop">Desktop 1280px</button>
+      <button class="proto-btn warn" id="btn-conflict">Toggle 409 Conflict</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="viewport-frame mobile" id="frame">
+      <div class="shell">
+        <aside class="sidebar">
+          <div class="brand-row">
+            <div class="brand-mark">M</div>
+            <span>Maintainly</span>
+          </div>
+          <nav class="nav-list">
+            <button class="nav-item" id="nav-dashboard">Dashboard</button>
+            <button class="nav-item active" onclick="go('list')">Work Orders</button>
+            <button class="nav-item" onclick="go('new')">+ New Request</button>
+            <button class="nav-item" id="nav-assets">Assets &amp; Locations</button>
+            <button class="nav-item" id="nav-schedules">Schedules</button>
+            <button class="nav-item">Notifications</button>
+          </nav>
+          <div class="sidebar-footer" id="sidebar-user">Sam Patel · Technician</div>
+        </aside>
+
+        <div class="main-col">
+          <header class="topbar">
+            <div class="topbar-left">
+              <button class="btn btn-ghost hidden" id="back-btn" onclick="go('list')">← Back</button>
+              <span class="topbar-title" id="topbar-title">My Jobs</span>
+              <span class="role-chip" id="topbar-role">Technician</span>
+            </div>
+            <div class="topbar-actions">
+              <button class="btn btn-primary btn-sm" id="topbar-new-btn" onclick="go('new')">+ New Request</button>
+            </div>
+          </header>
+
+          <main class="content" id="content"></main>
+
+          <nav class="bottom-nav">
+            <button class="tab-btn active" onclick="go('list')" id="tab-list">
+              <span>Jobs</span>
+            </button>
+            <button class="tab-btn" onclick="go('new')" id="tab-new">
+              <span class="tab-plus">+</span>
+            </button>
+            <button class="tab-btn" onclick="go('detail')">
+              <span>Active</span>
+            </button>
+            <button class="tab-btn" onclick="go('states')">
+              <span>States</span>
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      <div id="overlay-root"></div>
+      <div id="toast-root"></div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      screen: 'list',
+      role: 'TECHNICIAN',
+      viewport: 'mobile',
+      conflict: false,
+      filter: 'ALL',
+      statesTab: 'empty',
+      activeWo: {
+        id: 'WO-1042',
+        version: 4,
+        title: 'Chiller 2 low glycol pressure alarm',
+        category: 'HVAC',
+        priority: 'HIGH',
+        status: 'ASSIGNED',
+        location: 'HQ Campus → Building B → Basement → Mechanical Room',
+        asset: 'AST-204 · York Chiller Unit 2',
+        requester: 'Maya Lin',
+        assignee: 'Sam Patel',
+        slaResponse: { label: 'At Risk · 42m', tone: 'risk' },
+        slaResolution: { label: 'On Track · 6h 15m', tone: 'track' },
+        description: 'BMS flagged low glycol pressure on Chiller 2 loop at 08:15. Slight condensation near valve manifold.',
+        completionNote: '',
+        commentDraft: '',
+        checklist: [
+          { id: 'c1', text: 'Isolate Chiller 2 supply valve and verify lockout tag', required: true, done: true },
+          { id: 'c2', text: 'Inspect pressure gauge and top up glycol loop to 2.4 bar', required: true, done: false },
+          { id: 'c3', text: 'Log photo of stabilized pressure reading', required: true, done: false },
+          { id: 'c4', text: 'Wipe manifold tray dry (optional)', required: false, done: false },
+        ],
+        photos: [
+          { id: 'p1', name: 'valve-leak.jpg', size: '2.1 MB', color: '#334155', failed: false, uploader: 'Maya Lin' },
+          { id: 'p2', name: 'gauge-before.jpg', size: '1.8 MB', color: '#0F766E', failed: false, uploader: 'Sam Patel' },
+          { id: 'p3', name: 'manifold-after.webp', size: '3.4 MB', color: '#991B1B', failed: true, uploader: 'Sam Patel' },
+        ],
+        comments: [
+          { author: 'Maya Lin', role: 'Requester', time: '08:22', text: 'Facilities desk confirmed the alarm is still active on Floor 2 return.' },
+          { author: 'Jordan Rivera', role: 'Manager', time: '08:40', text: 'Bumped to High priority. Please photo the final gauge reading before closing.' },
+        ],
+        history: [
+          { from: '—', to: 'NEW', actor: 'Maya Lin', time: '08:18', reason: '' },
+          { from: 'NEW', to: 'ASSIGNED', actor: 'Jordan Rivera', time: '08:40', reason: 'Assigned to Sam Patel · Priority HIGH' },
+        ],
+      },
+      newForm: {
+        site: 'HQ Campus',
+        building: 'Building B',
+        floor: 'Floor 2',
+        room: 'Room 204',
+        asset: 'AST-118 · AHU-2 Filter Box',
+        category: 'HVAC',
+        title: '',
+        description: '',
+        photos: [
+          { id: 'np1', name: 'vent-photo.jpg', size: '1.4 MB', color: '#0D9488', status: 'staged' },
+          { id: 'np2', name: 'thermostat.png', size: '2.8 MB', color: '#3F3F46', status: 'staged' },
+        ],
+        submitting: false,
+        partialError: false,
+      },
+      queue: [
+        { id: 'WO-1042', title: 'Chiller 2 low glycol pressure alarm', cat: 'HVAC', priority: 'HIGH', status: 'ASSIGNED', sla: 'At Risk · 42m', tone: 'risk', loc: 'Bldg B · Mech Room', assignee: 'Sam Patel' },
+        { id: 'WO-1041', title: 'Lobby east card reader unresponsive', cat: 'Security', priority: 'URGENT', status: 'IN_PROGRESS', sla: 'Breached · -18m', tone: 'breach', loc: 'Bldg A · Floor 1 Lobby', assignee: 'Sam Patel' },
+        { id: 'WO-1040', title: 'Replace LED ballast in Conference 3B', cat: 'Electrical', priority: 'NORMAL', status: 'NEW', sla: 'On Track · 2d', tone: 'track', loc: 'Bldg A · Floor 3 · 3B', assignee: 'Unassigned' },
+        { id: 'WO-1039', title: 'Water dispenser drip near pantry sink', cat: 'Plumbing', priority: 'LOW', status: 'ON_HOLD', sla: 'On Hold · Paused', tone: 'hold', loc: 'Bldg B · Floor 2 Pantry', assignee: 'Sam Patel' },
+        { id: 'WO-1038', title: 'Quarterly fire damper inspection', cat: 'Fire Safety', priority: 'NORMAL', status: 'COMPLETED', sla: 'On Track · Done', tone: 'track', loc: 'Bldg C · Roof Access', assignee: 'Sam Patel' },
+      ],
+    };
+
+    const roleUser = {
+      MANAGER: 'Jordan Rivera · Manager',
+      TECHNICIAN: 'Sam Patel · Technician',
+      REQUESTER: 'Maya Lin · Requester',
+    };
+
+    const locations = {
+      'HQ Campus': {
+        'Building A': { 'Floor 1': ['Lobby', 'Mailroom'], 'Floor 3': ['Room 3B', 'Hallway East'] },
+        'Building B': { 'Basement': ['Mechanical Room'], 'Floor 2': ['Room 204', 'Pantry'] },
+      },
+    };
+
+    const assetsByRoom = {
+      'Room 204': [
+        { label: 'AST-118 · AHU-2 Filter Box', retired: false },
+        { label: 'AST-099 · Old Fan Coil (RETIRED)', retired: true },
+      ],
+      'Mechanical Room': [
+        { label: 'AST-204 · York Chiller Unit 2', retired: false },
+      ],
+      'Lobby': [
+        { label: 'AST-014 · East Access Controller', retired: false },
+      ],
+    };
+
+    function showToast(msg) {
+      const root = document.getElementById('toast-root');
+      root.innerHTML = `<div class="toast">${msg}</div>`;
+      setTimeout(() => { if (root.textContent === msg) root.innerHTML = ''; }, 2800);
+    }
+
+    function go(screen) {
+      state.screen = screen;
+      document.querySelectorAll('[data-screen]').forEach(b => b.classList.toggle('active', b.dataset.screen === screen));
+      render();
+    }
+
+    function setRole(role) {
+      state.role = role;
+      document.querySelectorAll('[data-role]').forEach(b => b.classList.toggle('active', b.dataset.role === role));
+      render();
+    }
+
+    function setVp(vp) {
+      state.viewport = vp;
+      document.getElementById('frame').classList.toggle('mobile', vp === 'mobile');
+      document.querySelectorAll('[data-vp]').forEach(b => b.classList.toggle('active', b.dataset.vp === vp));
+    }
+
+    document.querySelectorAll('[data-screen]').forEach(b => b.addEventListener('click', () => go(b.dataset.screen)));
+    document.querySelectorAll('[data-role]').forEach(b => b.addEventListener('click', () => setRole(b.dataset.role)));
+    document.querySelectorAll('[data-vp]').forEach(b => b.addEventListener('click', () => setVp(b.dataset.vp)));
+    document.getElementById('btn-conflict').addEventListener('click', (e) => {
+      state.conflict = !state.conflict;
+      e.currentTarget.classList.toggle('active', state.conflict);
+      if (state.screen !== 'detail') go('detail');
+      else render();
+    });
+
+    function slaPill(label, tone) {
+      const cls = tone === 'risk' ? 'pill-risk' : tone === 'breach' ? 'pill-breach' : tone === 'hold' ? 'pill-hold' : 'pill-track';
+      return `<span class="pill mono ${cls}">${label}</span>`;
+    }
+
+    function statusPill(status) {
+      if (status === 'IN_PROGRESS' || status === 'ASSIGNED') return `<span class="pill pill-status-active">${status.replace('_', ' ')}</span>`;
+      if (status === 'COMPLETED' || status === 'VERIFIED') return `<span class="pill pill-status-done">${status}</span>`;
+      if (status === 'ON_HOLD') return `<span class="pill pill-hold">ON HOLD</span>`;
+      if (status === 'CANCELLED') return `<span class="pill pill-breach">CANCELLED</span>`;
+      return `<span class="pill pill-status">${status}</span>`;
+    }
+
+    function renderChrome() {
+      const titles = {
+        list: state.role === 'REQUESTER' ? 'My Requests' : state.role === 'TECHNICIAN' ? 'My Jobs' : 'Work Orders',
+        new: 'New Request',
+        detail: state.activeWo.id,
+        states: 'State Patterns',
+      };
+      document.getElementById('topbar-title').textContent = titles[state.screen];
+      document.getElementById('topbar-role').textContent = state.role.charAt(0) + state.role.slice(1).toLowerCase();
+      document.getElementById('sidebar-user').textContent = roleUser[state.role];
+      document.getElementById('back-btn').classList.toggle('hidden', state.screen !== 'detail' && state.screen !== 'new');
+      document.getElementById('topbar-new-btn').classList.toggle('hidden', state.role === 'TECHNICIAN' || state.screen === 'new');
+      document.getElementById('nav-dashboard').classList.toggle('hidden', state.role !== 'MANAGER');
+      document.getElementById('nav-assets').classList.toggle('hidden', state.role !== 'MANAGER');
+      document.getElementById('nav-schedules').classList.toggle('hidden', state.role !== 'MANAGER');
+      document.getElementById('tab-list').classList.toggle('active', state.screen === 'list');
+      document.getElementById('tab-new').classList.toggle('hidden', state.role === 'TECHNICIAN');
+    }
+
+    function renderList() {
+      const chips = ['ALL', 'NEW', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'];
+      const filtered = state.filter === 'ALL' ? state.queue : state.queue.filter(w => w.status === state.filter);
+
+      const desktopRows = filtered.map(w => `
+        <tr onclick="go('detail')">
+          <td class="mono">${w.id}</td>
+          <td><strong>${w.title}</strong><div class="help-text">${w.loc}</div></td>
+          <td>${w.cat}</td>
+          <td>${w.priority}</td>
+          <td>${statusPill(w.status)}</td>
+          <td>${slaPill(w.sla, w.tone)}</td>
+          <td>${w.assignee}</td>
+        </tr>`).join('');
+
+      const mobileCards = filtered.map(w => `
+        <div class="wo-card" onclick="go('detail')">
+          <div class="wo-card-top">
+            <span class="mono">${w.id} · ${w.cat}</span>
+            ${slaPill(w.sla, w.tone)}
+          </div>
+          <div class="wo-card-title">${w.title}</div>
+          <div class="wo-card-meta">${w.loc} · ${w.priority}</div>
+          <div class="wo-card-top" style="margin-top:2px;">
+            ${statusPill(w.status)}
+            <span class="help-text">${w.assignee}</span>
+          </div>
+          ${state.role === 'TECHNICIAN' && w.status === 'ASSIGNED' ? `
+            <div class="wo-card-actions" onclick="event.stopPropagation()">
+              <button class="btn btn-primary" onclick="startFromCard('${w.id}')">Start Work</button>
+              <button class="btn btn-outline" onclick="go('detail')">Open</button>
+            </div>` : ''}
+          ${state.role === 'MANAGER' && w.status === 'NEW' ? `
+            <div class="wo-card-actions" onclick="event.stopPropagation()">
+              <button class="btn btn-primary" onclick="go('detail')">Triage &amp; Assign</button>
+            </div>` : ''}
+        </div>`).join('');
+
+      return `
+        <div class="filter-bar">
+          <input class="input" placeholder="Search WO ID or title…" style="max-width: 260px;" />
+          <div class="chip-strip">
+            ${chips.map(c => `<button class="chip ${state.filter === c ? 'active' : ''}" onclick="state.filter='${c}';render();">${c === 'ALL' ? 'All Open' : c.replace('_', ' ')}</button>`).join('')}
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Title &amp; Location</th><th>Category</th><th>Priority</th><th>Status</th><th>SLA</th><th>Assignee</th></tr>
+            </thead>
+            <tbody>${desktopRows}</tbody>
+          </table>
+        </div>
+        <div class="card-stack">${mobileCards}</div>
+      `;
+    }
+
+    function startFromCard(id) {
+      const item = state.queue.find(w => w.id === id);
+      if (item) item.status = 'IN_PROGRESS';
+      if (state.activeWo.id === id) transitionWo('IN_PROGRESS', 'Started work from My Jobs');
+      else { showToast(`${id} moved to In Progress (response clock stopped)`); render(); }
+    }
+
+    function renderNew() {
+      if (state.role === 'TECHNICIAN') {
+        return `
+          <div class="empty-box">
+            <strong>403 · You don't have access to create requests.</strong>
+            <p class="help-text">Technicians execute assigned jobs. Ask a Manager or Requester to submit new work orders.</p>
+            <button class="btn btn-primary" onclick="go('list')">Back to My Jobs</button>
+          </div>`;
+      }
+      const rooms = locations['HQ Campus'][state.newForm.building]?.[state.newForm.floor] || [];
+      const assets = assetsByRoom[state.newForm.room] || [];
+      return `
+        <div class="card">
+          <div class="card-title">
+            <span>Report a Maintenance Issue</span>
+            <span class="help-text">Categories are seed-only</span>
+          </div>
+          <div class="stack">
+            <div class="grid-2">
+              <div class="field">
+                <label>Site</label>
+                <select class="select"><option>HQ Campus</option></select>
+              </div>
+              <div class="field">
+                <label>Building</label>
+                <select class="select" onchange="state.newForm.building=this.value;state.newForm.floor=Object.keys(locations['HQ Campus'][this.value])[0];state.newForm.room=locations['HQ Campus'][this.value][state.newForm.floor][0];render();">
+                  ${Object.keys(locations['HQ Campus']).map(b => `<option ${state.newForm.building===b?'selected':''}>${b}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label>Floor</label>
+                <select class="select" onchange="state.newForm.floor=this.value;state.newForm.room=locations['HQ Campus'][state.newForm.building][this.value][0];render();">
+                  ${Object.keys(locations['HQ Campus'][state.newForm.building]).map(f => `<option ${state.newForm.floor===f?'selected':''}>${f}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label>Room</label>
+                <select class="select" onchange="state.newForm.room=this.value;render();">
+                  ${rooms.map(r => `<option ${state.newForm.room===r?'selected':''}>${r}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label>Asset (optional · filtered by room)</label>
+                <select class="select">
+                  <option value="">No specific asset</option>
+                  ${assets.map(a => `<option ${a.retired?'disabled':''}>${a.label}</option>`).join('')}
+                </select>
+                <span class="help-text">Retired assets are disabled and cannot receive new work orders.</span>
+              </div>
+              <div class="field">
+                <label>Category</label>
+                <select class="select">
+                  <option>HVAC</option><option>Plumbing</option><option>Electrical</option><option>Security</option><option>Fire Safety</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Title *</label>
+              <input class="input" placeholder="e.g., Warm air blowing from Room 204 vent" value="${state.newForm.title}" oninput="state.newForm.title=this.value" />
+            </div>
+
+            <div class="field">
+              <label>Description</label>
+              <textarea class="textarea" placeholder="What happened and when did it start?" oninput="state.newForm.description=this.value">${state.newForm.description}</textarea>
+            </div>
+
+            <div class="field">
+              <label>Photos (${state.newForm.photos.length} / 10 · JPEG, PNG, WebP · max 10 MB each)</label>
+              <div class="dropzone" onclick="addStagedPhoto()">
+                <strong>+ Tap to add or drop photos</strong>
+                <div class="help-text">Photos upload right after your request is created, with per-photo retry if any fail.</div>
+              </div>
+              <div class="photo-grid">
+                ${state.newForm.photos.map(p => `
+                  <div class="photo-tile">
+                    ${p.status === 'failed'
+                      ? `<div class="photo-thumb failed">Upload failed</div>`
+                      : `<div class="photo-thumb" style="background:${p.color}">${p.name.split('.').pop().toUpperCase()}</div>`}
+                    ${p.status === 'uploading' ? `<div class="progress-track"><div class="progress-fill"></div></div>` : ''}
+                    <div class="photo-meta">
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name}</span>
+                      ${p.status === 'failed'
+                        ? `<button class="btn btn-danger btn-sm" style="padding:0 6px;min-height:24px;font-size:11px;" onclick="retryNewPhoto('${p.id}')">Retry</button>`
+                        : `<button class="btn btn-ghost" style="min-height:22px;padding:0 4px;" onclick="removeNewPhoto('${p.id}')">✕</button>`}
+                    </div>
+                  </div>`).join('')}
+              </div>
+              ${state.newForm.partialError ? `<span class="err-text">WO-1043 was created, but 1 photo failed to upload. Retry above or open the work order.</span>` : ''}
+            </div>
+
+            <div class="action-bar" style="justify-content:flex-end;">
+              <button class="btn btn-outline" onclick="go('list')">Cancel</button>
+              <button class="btn btn-primary" onclick="submitNewRequest()">
+                ${state.newForm.submitting ? 'Creating & uploading…' : 'Create Request'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function addStagedPhoto() {
+      if (state.newForm.photos.length >= 10) return showToast('Max 10 photos per work order');
+      const idx = state.newForm.photos.length + 1;
+      state.newForm.photos.push({ id: 'np' + Date.now(), name: `photo-${idx}.jpg`, size: '1.6 MB', color: '#0F766E', status: 'staged' });
+      render();
+    }
+    function removeNewPhoto(id) {
+      state.newForm.photos = state.newForm.photos.filter(p => p.id !== id);
+      render();
+    }
+    function retryNewPhoto(id) {
+      const p = state.newForm.photos.find(x => x.id === id);
+      if (p) p.status = 'staged';
+      state.newForm.partialError = false;
+      showToast('Photo uploaded! Opening WO-1043…');
+      render();
+    }
+    function submitNewRequest() {
+      if (!state.newForm.title.trim()) {
+        showToast('Enter a short title before submitting.');
+        return;
+      }
+      if (state.newForm.photos.length >= 2) {
+        state.newForm.photos[1].status = 'failed';
+        state.newForm.partialError = true;
+        showToast('WO-1043 created · 1 photo needs retry');
+        render();
+      } else {
+        showToast('WO-1043 created — SLA clocks started');
+        go('detail');
+      }
+    }
+
+    function renderDetail() {
+      const wo = state.activeWo;
+      const reqItems = wo.checklist.filter(c => c.required);
+      const reqDone = reqItems.filter(c => c.done).length;
+      const canComplete = reqDone === reqItems.length && wo.completionNote.trim().length > 0;
+
+      let actions = '';
+      if (state.role === 'TECHNICIAN') {
+        if (wo.status === 'ASSIGNED') {
+          actions = `<button class="btn btn-primary" onclick="transitionWo('IN_PROGRESS', 'Started work (no modal)')">Start Work</button>`;
+        } else if (wo.status === 'IN_PROGRESS') {
+          actions = `
+            <button class="btn btn-primary" ${canComplete ? '' : 'disabled'} onclick="transitionWo('COMPLETED', 'Work completed')">Complete</button>
+            <button class="btn btn-secondary" onclick="openReasonDialog('ON_HOLD', 'Put On Hold', 'Hold reason (e.g., waiting for replacement valve)')">Put On Hold</button>
+            ${canComplete ? '' : `<span class="help-text">Complete ${reqDone}/${reqItems.length} required items + add completion notes to finish.</span>`}
+          `;
+        } else if (wo.status === 'ON_HOLD') {
+          actions = `<button class="btn btn-primary" onclick="transitionWo('IN_PROGRESS', 'Resumed work from hold')">Resume Work</button>`;
+        }
+      } else if (state.role === 'MANAGER') {
+        if (wo.status === 'NEW' || wo.status === 'ASSIGNED') {
+          actions = `<button class="btn btn-primary" onclick="openAssignDialog()">${wo.status === 'NEW' ? 'Triage & Assign' : 'Reassign'}</button>`;
+        }
+        if (wo.status === 'COMPLETED') {
+          actions += `
+            <button class="btn btn-primary" onclick="transitionWo('VERIFIED', 'Verified and closed')">Verify &amp; Close</button>
+            <button class="btn btn-danger" onclick="openReasonDialog('IN_PROGRESS', 'Reject & Reopen', 'Explain what needs rework before verification')">Reject</button>
+          `;
+        }
+        if (wo.status !== 'VERIFIED' && wo.status !== 'CANCELLED') {
+          actions += `<button class="btn btn-danger" onclick="openReasonDialog('CANCELLED', 'Cancel Work Order', 'Cancellation reason (required; records are never hard-deleted)')">Cancel</button>`;
+        }
+      } else if (state.role === 'REQUESTER' && wo.status === 'NEW') {
+        actions = `<button class="btn btn-danger" onclick="openReasonDialog('CANCELLED', 'Cancel Request', 'Tell the team why this request is no longer needed')">Cancel Request</button>`;
+      }
+
+      return `
+        ${state.conflict ? `
+          <div class="banner-conflict">
+            <div>
+              <strong>This work order was updated by someone else (409 Conflict).</strong>
+              <span>Reload to get the latest version. Your unsaved comment and completion note drafts will be kept.</span>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="reloadLatest()">Reload latest</button>
+          </div>` : ''}
+
+        <div class="card">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="mono">${wo.id}</span>
+              ${statusPill(wo.status)}
+              <span class="pill pill-status">${wo.priority}</span>
+              <span class="pill pill-status">${wo.category}</span>
+            </div>
+            <span class="help-text mono">v${wo.version}</span>
+          </div>
+          <h2 style="font-size:18px;font-weight:700;letter-spacing:-0.02em;margin-bottom:6px;">${wo.title}</h2>
+          <p class="help-text" style="margin-bottom:10px;">${wo.location} · <strong>${wo.asset}</strong></p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            ${slaPill('Response: ' + wo.slaResponse.label, wo.slaResponse.tone)}
+            ${slaPill('Resolution: ' + wo.slaResolution.label, wo.slaResolution.tone)}
+          </div>
+          <p style="font-size:13px;color:var(--text-secondary);">${wo.description}</p>
+          ${actions ? `<div class="action-bar" style="margin-top:12px;">${actions}</div>` : ''}
+        </div>
+
+        <div class="detail-grid">
+          <div class="stack">
+            <div class="card">
+              <div class="card-title">
+                <span>Checklist</span>
+                <span class="help-text mono">${reqDone} / ${reqItems.length} required</span>
+              </div>
+              <div class="stack" style="gap:8px;">
+                ${wo.checklist.map(c => `
+                  <label class="check-row ${c.done ? 'done' : ''}">
+                    <input type="checkbox" ${c.done ? 'checked' : ''} onchange="toggleCheck('${c.id}')" />
+                    <span>${c.text} ${c.required ? '<strong style="color:var(--breach-text)">*</strong>' : ''}</span>
+                  </label>`).join('')}
+              </div>
+              ${state.role === 'TECHNICIAN' && wo.status === 'IN_PROGRESS' ? `
+                <div class="field" style="margin-top:12px;">
+                  <label>Completion notes * (preserved on 409 reload)</label>
+                  <textarea class="textarea" placeholder="Summarize root cause and fix performed…" oninput="state.activeWo.completionNote=this.value">${wo.completionNote}</textarea>
+                </div>` : ''}
+            </div>
+
+            <div class="card">
+              <div class="card-title">
+                <span>Photo Attachments (${wo.photos.length} / 10)</span>
+                <button class="btn btn-outline btn-sm" onclick="addDetailPhoto()">+ Upload</button>
+              </div>
+              <div class="photo-grid">
+                ${wo.photos.map(p => `
+                  <div class="photo-tile">
+                    ${p.failed
+                      ? `<div class="photo-thumb failed">Upload failed · 10 MB cap</div>`
+                      : `<div class="photo-thumb" style="background:${p.color};cursor:pointer;" onclick="openLightbox('${p.name}')">${p.name.split('.').pop().toUpperCase()}</div>`}
+                    <div class="photo-meta">
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name}</span>
+                      ${p.failed
+                        ? `<button class="btn btn-danger btn-sm" style="padding:0 6px;min-height:24px;font-size:11px;" onclick="retryDetailPhoto('${p.id}')">Retry</button>`
+                        : `<span class="help-text">${p.size}</span>`}
+                    </div>
+                  </div>`).join('')}
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Comments (${wo.comments.length})</div>
+              <div class="stack" style="gap:8px;margin-bottom:10px;">
+                ${wo.comments.map(cm => `
+                  <div class="comment-item">
+                    <div style="display:flex;justify-content:space-between;font-size:12px;">
+                      <strong>${cm.author} <span class="help-text">· ${cm.role}</span></strong>
+                      <span class="help-text mono">${cm.time}</span>
+                    </div>
+                    <div>${cm.text}</div>
+                  </div>`).join('')}
+              </div>
+              <div class="field">
+                <textarea class="textarea" style="min-height:64px;" placeholder="Add a comment… (draft kept on 409 reload)" oninput="state.activeWo.commentDraft=this.value">${wo.commentDraft}</textarea>
+                <div style="display:flex;justify-content:flex-end;margin-top:4px;">
+                  <button class="btn btn-secondary btn-sm" onclick="postComment()">Post Comment</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div class="card">
+              <div class="card-title">Details</div>
+              <div class="stack" style="gap:8px;font-size:13px;">
+                <div style="display:flex;justify-content:space-between;"><span class="help-text">Requester</span><strong>${wo.requester}</strong></div>
+                <div style="display:flex;justify-content:space-between;"><span class="help-text">Assignee</span><strong>${wo.assignee}</strong></div>
+                <div style="display:flex;justify-content:space-between;"><span class="help-text">Priority</span><strong>${wo.priority}</strong></div>
+                <div style="display:flex;justify-content:space-between;"><span class="help-text">Category</span><strong>${wo.category}</strong></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Status History</div>
+              <div>
+                ${wo.history.slice().reverse().map(h => `
+                  <div class="timeline-item">
+                    <span class="timeline-dot"></span>
+                    <div><strong>${h.to}</strong> <span class="help-text">from ${h.from}</span></div>
+                    <div class="help-text">${h.actor} · <span class="mono">${h.time}</span></div>
+                    ${h.reason ? `<div style="margin-top:2px;color:var(--text-secondary);">${h.reason}</div>` : ''}
+                  </div>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleCheck(id) {
+      const item = state.activeWo.checklist.find(c => c.id === id);
+      if (item) item.done = !item.done;
+      render();
+    }
+
+    function transitionWo(nextStatus, reason) {
+      const wo = state.activeWo;
+      const prev = wo.status;
+      wo.status = nextStatus;
+      wo.version += 1;
+      wo.history.push({ from: prev, to: nextStatus, actor: roleUser[state.role].split(' · ')[0], time: '09:12', reason });
+      if (nextStatus === 'IN_PROGRESS' && prev === 'ASSIGNED') {
+        wo.slaResponse = { label: 'Stopped · Met', tone: 'track' };
+      }
+      if (nextStatus === 'ON_HOLD') {
+        wo.slaResolution = { label: 'On Hold · Paused', tone: 'hold' };
+      }
+      if (nextStatus === 'IN_PROGRESS' && prev === 'ON_HOLD') {
+        wo.slaResolution = { label: 'On Track · 6h 15m', tone: 'track' };
+      }
+      showToast(`${wo.id} → ${nextStatus.replace('_', ' ')}`);
+      render();
+    }
+
+    function reloadLatest() {
+      state.activeWo.version += 1;
+      state.conflict = false;
+      document.getElementById('btn-conflict').classList.remove('active');
+      showToast('Loaded latest version. Your unsaved drafts were preserved.');
+      render();
+    }
+
+    function addDetailPhoto() {
+      if (state.activeWo.photos.length >= 10) return showToast('Max 10 photos reached');
+      state.activeWo.photos.push({ id: 'p' + Date.now(), name: `field-${state.activeWo.photos.length + 1}.jpg`, size: '1.2 MB', color: '#0D9488', failed: false, uploader: 'Sam Patel' });
+      showToast('Photo uploaded');
+      render();
+    }
+
+    function retryDetailPhoto(id) {
+      const p = state.activeWo.photos.find(x => x.id === id);
+      if (p) { p.failed = false; p.color = '#0D9488'; }
+      showToast('Photo retry succeeded');
+      render();
+    }
+
+    function postComment() {
+      const txt = state.activeWo.commentDraft.trim();
+      if (!txt) return;
+      state.activeWo.comments.push({ author: roleUser[state.role].split(' · ')[0], role: state.role, time: '09:15', text: txt });
+      state.activeWo.commentDraft = '';
+      showToast('Comment posted');
+      render();
+    }
+
+    function openReasonDialog(targetStatus, title, placeholder) {
+      const root = document.getElementById('overlay-root');
+      root.innerHTML = `
+        <div class="overlay" onclick="if(event.target===this) closeOverlay()">
+          <div class="dialog">
+            <h3>${title}</h3>
+            <div class="field">
+              <label>Reason *</label>
+              <textarea id="reason-input" class="textarea" placeholder="${placeholder}" oninput="document.getElementById('reason-submit').disabled = !this.value.trim()"></textarea>
+              <span class="help-text">Logged permanently in Status History and Audit Log.</span>
+            </div>
+            <div class="dialog-actions">
+              <button class="btn btn-outline" onclick="closeOverlay()">Cancel</button>
+              <button id="reason-submit" class="btn btn-primary" disabled onclick="submitReason('${targetStatus}')">Confirm</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function submitReason(status) {
+      const reason = document.getElementById('reason-input').value.trim();
+      closeOverlay();
+      transitionWo(status, reason);
+    }
+
+    function openAssignDialog() {
+      const root = document.getElementById('overlay-root');
+      root.innerHTML = `
+        <div class="overlay" onclick="if(event.target===this) closeOverlay()">
+          <div class="dialog">
+            <h3>Triage &amp; Assign</h3>
+            <div class="field">
+              <label>Priority</label>
+              <select id="assign-prio" class="select">
+                <option>LOW</option><option>NORMAL</option><option selected>HIGH</option><option>URGENT</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Active Technician</label>
+              <select id="assign-tech" class="select">
+                <option>Sam Patel</option><option>Alex Kim</option>
+              </select>
+            </div>
+            <div class="dialog-actions">
+              <button class="btn btn-outline" onclick="closeOverlay()">Cancel</button>
+              <button class="btn btn-primary" onclick="confirmAssign()">Assign</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function confirmAssign() {
+      state.activeWo.priority = document.getElementById('assign-prio').value;
+      state.activeWo.assignee = document.getElementById('assign-tech').value;
+      closeOverlay();
+      transitionWo('ASSIGNED', `Assigned to ${state.activeWo.assignee} · Priority ${state.activeWo.priority}`);
+    }
+
+    function openLightbox(name) {
+      document.getElementById('overlay-root').innerHTML = `
+        <div class="overlay" onclick="closeOverlay()">
+          <div class="dialog" onclick="event.stopPropagation()">
+            <h3>${name}</h3>
+            <div style="height:220px;background:#18181B;color:#FAFAFA;border-radius:6px;display:grid;place-items:center;font-family:var(--font-mono);">Proxied S3 Image Preview</div>
+            <div class="dialog-actions">
+              <button class="btn btn-secondary" onclick="closeOverlay()">Close</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function closeOverlay() { document.getElementById('overlay-root').innerHTML = ''; }
+
+    function renderStates() {
+      const tabs = [
+        ['empty', 'Empty Queues'],
+        ['loading', 'Loading Skeleton'],
+        ['forbidden', '403 Permission'],
+      ];
+      let body = '';
+      if (state.statesTab === 'empty') {
+        body = `
+          <div class="grid-2">
+            <div class="empty-box">
+              <strong>No requests yet.</strong>
+              <p class="help-text">Report an issue to start tracking it with the facilities team.</p>
+              <button class="btn btn-primary" onclick="go('new')">Report an issue</button>
+            </div>
+            <div class="empty-box">
+              <strong>No open jobs assigned to you.</strong>
+              <p class="help-text">New assignments from your Manager will appear here.</p>
+            </div>
+          </div>`;
+      } else if (state.statesTab === 'loading') {
+        body = `
+          <div class="stack">
+            ${[1, 2, 3].map(() => `
+              <div class="card">
+                <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
+                  <div class="skel" style="width:90px;"></div>
+                  <div class="skel" style="width:84px;border-radius:9999px;"></div>
+                </div>
+                <div class="skel" style="width:72%;height:16px;margin-bottom:8px;"></div>
+                <div class="skel" style="width:48%;"></div>
+              </div>`).join('')}
+          </div>`;
+      } else {
+        body = `
+          <div class="empty-box">
+            <span class="pill pill-breach mono">403 Forbidden</span>
+            <strong>You don't have access to this work order.</strong>
+            <p class="help-text">Requesters can only view their own requests, and Technicians can only view assigned jobs.</p>
+            <button class="btn btn-primary" onclick="go('list')">Return to My Work Orders</button>
+          </div>`;
+      }
+      return `
+        <div class="chip-strip">
+          ${tabs.map(([k, l]) => `<button class="chip ${state.statesTab === k ? 'active' : ''}" onclick="state.statesTab='${k}';render();">${l}</button>`).join('')}
+        </div>
+        ${body}
+      `;
+    }
+
+    function render() {
+      renderChrome();
+      const el = document.getElementById('content');
+      if (state.screen === 'list') el.innerHTML = renderList();
+      else if (state.screen === 'new') el.innerHTML = renderNew();
+      else if (state.screen === 'detail') el.innerHTML = renderDetail();
+      else el.innerHTML = renderStates();
+    }
+
+    render();
+  </script>
+</body>
+</html>
