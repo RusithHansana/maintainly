@@ -3,7 +3,7 @@
 import type { LocationDto } from '@maintainly/contracts';
 import { LocationType } from '@maintainly/contracts/enums';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -55,33 +55,54 @@ export function LocationSheet({
   allLocations,
   onSaved,
 }: LocationSheetProps) {
-  const queryClient = useQueryClient();
-  const [type, setType] = useState<LocationType>(LocationType.SITE);
-  const [parentId, setParentId] = useState<string>('__none__');
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [formError, setFormError] = useState<string | null>(null);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full sm:max-w-[420px]">
+        <SheetHeader>
+          <SheetTitle>{editing ? 'Edit location' : 'Add location'}</SheetTitle>
+          <SheetDescription>
+            {editing
+              ? 'Update the location name or code.'
+              : 'Strict 4-level hierarchy: Site → Building → Floor → Room.'}
+          </SheetDescription>
+        </SheetHeader>
 
-  useEffect(() => {
-    if (!open) return;
-    setFormError(null);
-    if (editing) {
-      setType(editing.type);
-      setParentId(editing.parentId ?? '__none__');
-      setName(editing.name);
-      setCode(editing.code ?? '');
-    } else if (defaultParent) {
-      setType(NEXT_LEVEL[defaultParent.type]);
-      setParentId(defaultParent.id);
-      setName('');
-      setCode('');
-    } else {
-      setType(LocationType.SITE);
-      setParentId('__none__');
-      setName('');
-      setCode('');
-    }
-  }, [open, editing, defaultParent]);
+        {open && (
+          <LocationSheetForm
+            key={editing?.id ?? `new-${defaultParent?.id ?? 'root'}`}
+            editing={editing}
+            defaultParent={defaultParent}
+            allLocations={allLocations}
+            onSaved={onSaved}
+            onClose={() => onOpenChange(false)}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function LocationSheetForm({
+  editing,
+  defaultParent,
+  allLocations,
+  onSaved,
+  onClose,
+}: Omit<LocationSheetProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [type, setType] = useState<LocationType>(() => {
+    if (editing) return editing.type;
+    if (defaultParent) return NEXT_LEVEL[defaultParent.type];
+    return LocationType.SITE;
+  });
+  const [parentId, setParentId] = useState<string>(() => {
+    if (editing) return editing.parentId ?? '__none__';
+    if (defaultParent) return defaultParent.id;
+    return '__none__';
+  });
+  const [name, setName] = useState(editing?.name ?? '');
+  const [code, setCode] = useState(editing?.code ?? '');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -120,7 +141,7 @@ export function LocationSheet({
       void queryClient.invalidateQueries({ queryKey: ['locations-tree'] });
       void queryClient.invalidateQueries({ queryKey: ['assets'] });
       onSaved?.(saved);
-      onOpenChange(false);
+      onClose();
     },
     onError: (err: Error) => {
       setFormError(err.message);
@@ -134,18 +155,8 @@ export function LocationSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-[420px]">
-        <SheetHeader>
-          <SheetTitle>{editing ? 'Edit location' : 'Add location'}</SheetTitle>
-          <SheetDescription>
-            {editing
-              ? 'Update the location name or code.'
-              : 'Strict 4-level hierarchy: Site → Building → Floor → Room.'}
-          </SheetDescription>
-        </SheetHeader>
-
-        <form id="location-form" onSubmit={handleSubmit} className="px-4 space-y-4">
+    <>
+      <form id="location-form" onSubmit={handleSubmit} className="px-4 space-y-4">
           {formError && (
             <Alert variant="destructive">
               <AlertDescription>{formError}</AlertDescription>
@@ -230,7 +241,7 @@ export function LocationSheet({
         </form>
 
         <SheetFooter className="flex-row justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -242,7 +253,6 @@ export function LocationSheet({
             {mutation.isPending ? 'Saving…' : 'Save'}
           </Button>
         </SheetFooter>
-      </SheetContent>
-    </Sheet>
+    </>
   );
 }

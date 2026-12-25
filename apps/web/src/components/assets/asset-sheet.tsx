@@ -4,7 +4,7 @@ import type { AssetDto, AssetTypeDto, LocationDto } from '@maintainly/contracts'
 import { AssetStatus } from '@maintainly/contracts/enums';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,44 +49,58 @@ export function AssetSheet({
   locations,
   assetTypes,
 }: AssetSheetProps) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full sm:max-w-[420px] overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle>{editing ? 'Edit asset' : 'Add asset'}</SheetTitle>
+          <SheetDescription>
+            {editing
+              ? 'Update asset details or retire it without deleting history.'
+              : 'Register equipment at a facility location.'}
+          </SheetDescription>
+        </SheetHeader>
+
+        {open && (
+          <AssetSheetForm
+            key={editing?.id ?? 'new'}
+            editing={editing}
+            defaultLocationId={defaultLocationId}
+            locations={locations}
+            assetTypes={assetTypes}
+            onClose={() => onOpenChange(false)}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function AssetSheetForm({
+  editing,
+  defaultLocationId,
+  locations,
+  assetTypes,
+  onClose,
+}: Omit<AssetSheetProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [name, setName] = useState('');
-  const [assetTypeId, setAssetTypeId] = useState('');
-  const [locationId, setLocationId] = useState('');
-  const [serialNumber, setSerialNumber] = useState('');
-  const [installDate, setInstallDate] = useState('');
-  const [status, setStatus] = useState<AssetStatus>(AssetStatus.ACTIVE);
+  const [name, setName] = useState(editing?.name ?? '');
+  const [assetTypeId, setAssetTypeId] = useState(
+    editing?.assetTypeId ?? assetTypes[0]?.id ?? '',
+  );
+  const [locationId, setLocationId] = useState(
+    editing?.locationId ?? defaultLocationId ?? locations[0]?.id ?? '',
+  );
+  const [serialNumber, setSerialNumber] = useState(editing?.serialNumber ?? '');
+  const [installDate, setInstallDate] = useState(editing?.installDate ?? '');
+  const [status, setStatus] = useState<AssetStatus>(
+    editing?.status ?? AssetStatus.ACTIVE,
+  );
   const [formError, setFormError] = useState<string | null>(null);
 
   const [addingType, setAddingType] = useState(false);
   const [newTypeName, setNewTypeName] = useState('');
   const [typeError, setTypeError] = useState<string | null>(null);
-  const wasOpenRef = useRef(false);
-
-  useEffect(() => {
-    const justOpened = open && !wasOpenRef.current;
-    wasOpenRef.current = open;
-    if (!justOpened) return;
-    setFormError(null);
-    setAddingType(false);
-    setNewTypeName('');
-    setTypeError(null);
-    if (editing) {
-      setName(editing.name);
-      setAssetTypeId(editing.assetTypeId);
-      setLocationId(editing.locationId);
-      setSerialNumber(editing.serialNumber ?? '');
-      setInstallDate(editing.installDate ?? '');
-      setStatus(editing.status);
-    } else {
-      setName('');
-      setAssetTypeId(assetTypes[0]?.id ?? '');
-      setLocationId(defaultLocationId ?? locations[0]?.id ?? '');
-      setSerialNumber('');
-      setInstallDate('');
-      setStatus(AssetStatus.ACTIVE);
-    }
-  }, [open, editing, defaultLocationId, locations, assetTypes]);
 
   const createTypeMutation = useMutation({
     mutationFn: async (typeName: string) => {
@@ -146,7 +160,7 @@ export function AssetSheet({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['assets'] });
-      onOpenChange(false);
+      onClose();
     },
     onError: (err: Error) => {
       setFormError(err.message);
@@ -160,18 +174,8 @@ export function AssetSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-[420px] overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle>{editing ? 'Edit asset' : 'Add asset'}</SheetTitle>
-          <SheetDescription>
-            {editing
-              ? 'Update asset details or retire it without deleting history.'
-              : 'Register equipment at a facility location.'}
-          </SheetDescription>
-        </SheetHeader>
-
-        <form id="asset-form" onSubmit={handleSubmit} className="px-4 space-y-4">
+    <>
+      <form id="asset-form" onSubmit={handleSubmit} className="px-4 space-y-4">
           {formError && (
             <Alert variant="destructive">
               <AlertDescription>{formError}</AlertDescription>
@@ -321,7 +325,7 @@ export function AssetSheet({
         </form>
 
         <SheetFooter className="flex-row justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -333,7 +337,6 @@ export function AssetSheet({
             {saveAssetMutation.isPending ? 'Saving…' : 'Save'}
           </Button>
         </SheetFooter>
-      </SheetContent>
-    </Sheet>
+    </>
   );
 }

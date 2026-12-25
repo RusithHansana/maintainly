@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Added missing `"dev": "nest start --watch"` script to `apps/api/package.json` so root `pnpm dev` starts both API and web apps.
 - Preserved form inputs and newly created `AssetType` selection in `AssetSheet` when `asset-types` query refetches after inline `+ Add type` creation.
 - Passed `items` to Base UI `<Select>` dropdowns in `asset-sheet.tsx`, `location-sheet.tsx`, and `assets-workspace.tsx` so human-readable labels display instead of raw UUIDs.
+- Replaced `useEffect` form-reset logic in `AssetSheet` and `LocationSheet` with keyed inner form components to resolve `react-hooks/set-state-in-effect` lint errors in CI.
 
 ## Maintaining this changelog
 
