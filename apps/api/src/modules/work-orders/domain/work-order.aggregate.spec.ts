@@ -8,6 +8,7 @@ import {
 } from '@maintainly/contracts/enums';
 import {
   AssetRetiredError,
+  ChecklistIncompleteError,
   InvalidWorkOrderTransitionError,
   WorkOrderForbiddenError,
   WorkOrderValidationError,
@@ -18,6 +19,7 @@ import {
   assertAssetAssignable,
   assertCanCreateWorkOrder,
   isTerminalStatus,
+  type ChecklistItemSnapshot,
 } from './work-order.aggregate';
 
 const NOW = new Date('2026-12-26T10:00:00.000Z');
@@ -35,7 +37,15 @@ const SAMPLE_SLA: SlaSnapshot = {
   pausedWorkingMinutes: 0,
 };
 
-function makeOrder(overrides: Partial<{ status: WorkOrderStatus; requesterId: string; assigneeId: string | null }> = {}) {
+function makeOrder(
+  overrides: Partial<{
+    status: WorkOrderStatus;
+    requesterId: string;
+    assigneeId: string | null;
+    holdReason: string | null;
+    checklist: ChecklistItemSnapshot[];
+  }> = {},
+) {
   return new WorkOrder({
     id: 'wo-1',
     number: 1,
@@ -49,9 +59,10 @@ function makeOrder(overrides: Partial<{ status: WorkOrderStatus; requesterId: st
     assetId: 'asset-1',
     requesterId: overrides.requesterId ?? 'req-1',
     assigneeId: overrides.assigneeId ?? null,
-    holdReason: null,
+    holdReason: overrides.holdReason ?? null,
     completionNotes: null,
     sla: SAMPLE_SLA,
+    checklist: overrides.checklist ?? [],
     version: 0,
     createdAt: NOW,
     updatedAt: NOW,
@@ -285,6 +296,175 @@ describe('WorkOrder aggregate', () => {
       expect(() =>
         verified.cancel({ userId: 'mgr-1', role: Role.MANAGER }, { reason: 'Too late', now: NOW }),
       ).toThrow(InvalidWorkOrderTransitionError);
+    });
+  });
+
+  describe('field execution lifecycle', () => {
+    it('start: allows only assigned TECHNICIAN on ASSIGNED order', () => {
+      const wo = makeOrder({ status: WorkOrderStatus.ASSIGNED, assigneeId: 'tech-1' });
+      const res = wo.start({ userId: 'tech-1', role: Role.TECHNICIAN }, { now: NOW });
+      expect(res).toEqual({
+        fromStatus: WorkOrderStatus.ASSIGNED,
+        toStatus: WorkOrderStatus.IN_PROGRESS,
+      });
+      expect(wo.status).toBe(WorkOrderStatus.IN_PROGRESS);
+      expect(wo.version).toBe(1);
+
+      const wrongActor = makeOrder({ status: WorkOrderStatus.ASSIGNED, assigneeId: 'tech-1' });
+      expect(() =>
+        wrongActor.start({ userId: 'tech-2', role: Role.TECHNICIAN }, { now: NOW }),
+      ).toThrow(WorkOrderForbiddenError);
+      expect(() =>
+        wrongActor.start({ userId: 'mgr-1', role: Role.MANAGER }, { now: NOW }),
+      ).toThrow(WorkOrderForbiddenError);
+
+      const wrongStatus = makeOrder({ status: WorkOrderStatus.NEW, assigneeId: 'tech-1' });
+      expect(() =>
+        wrongStatus.start({ userId: 'tech-1', role: Role.TECHNICIAN }, { now: NOW }),
+      ).toThrow(InvalidWorkOrderTransitionError);
+    });
+
+    it('hold & resume: toggles IN_PROGRESS <-> ON_HOLD with trimmed reason', () => {
+      const wo = makeOrder({ status: WorkOrderStatus.IN_PROGRESS, assigneeId: 'tech-1' });
+      const held = wo.hold(
+        { userId: 'tech-1', role: Role.TECHNICIAN },
+        { reason: '  Waiting for parts  ', now: NOW },
+      );
+      expect(held).toEqual({
+        fromStatus: WorkOrderStatus.IN_PROGRESS,
+        toStatus: WorkOrderStatus.ON_HOLD,
+        reason: 'Waiting for parts',
+      });
+      expect(wo.status).toBe(WorkOrderStatus.ON_HOLD);
+      expect(wo.holdReason).toBe('Waiting for parts');
+
+      expect(() =>
+        makeOrder({ status: WorkOrderStatus.IN_PROGRESS, assigneeId: 'tech-1' }).hold(
+          { userId: 'mgr-1', role: Role.MANAGER },
+          { reason: '   ', now: NOW },
+        ),
+      ).toThrow(WorkOrderValidationError);
+
+      expect(() =>
+        makeOrder({ status: WorkOrderStatus.IN_PROGRESS, assigneeId: 'tech-1' }).hold(
+          { userId: 'req-1', role: Role.REQUESTER },
+          { reason: 'Nope', now: NOW },
+        ),
+      ).toThrow(WorkOrderForbiddenError);
+
+      const resumed = wo.resume({ userId: 'mgr-1', role: Role.MANAGER }, { now: NOW });
+      expect(resumed).toEqual({
+        fromStatus: WorkOrderStatus.ON_HOLD,
+        toStatus: WorkOrderStatus.IN_PROGRESS,
+      });
+      expect(wo.status).toBe(WorkOrderStatus.IN_PROGRESS);
+      expect(wo.holdReason).toBeNull();
+    });
+
+    it('assertCanToggleChecklistItem: requires assigned tech/manager/admin and IN_PROGRESS', () => {
+      const inProgress = makeOrder({ status: WorkOrderStatus.IN_PROGRESS, assigneeId: 'tech-1' });
+      expect(() =>
+        inProgress.assertCanToggleChecklistItem({ userId: 'tech-1', role: Role.TECHNICIAN }),
+      ).not.toThrow();
+      expect(() =>
+        inProgress.assertCanToggleChecklistItem({ userId: 'mgr-1', role: Role.MANAGER }),
+      ).not.toThrow();
+      expect(() =>
+        inProgress.assertCanToggleChecklistItem({ userId: 'tech-2', role: Role.TECHNICIAN }),
+      ).toThrow(WorkOrderForbiddenError);
+
+      const onHold = makeOrder({ status: WorkOrderStatus.ON_HOLD, assigneeId: 'tech-1' });
+      expect(() =>
+        onHold.assertCanToggleChecklistItem({ userId: 'tech-1', role: Role.TECHNICIAN }),
+      ).toThrow(InvalidWorkOrderTransitionError);
+    });
+
+    it('complete: gates on required checklist items and allows optional completionNotes', () => {
+      const requiredUnchecked: ChecklistItemSnapshot[] = [
+        {
+          id: 'chk-1',
+          position: 1,
+          label: 'Check coolant',
+          required: true,
+          done: false,
+          doneAt: null,
+          doneById: null,
+        },
+      ];
+      const blocked = makeOrder({
+        status: WorkOrderStatus.IN_PROGRESS,
+        assigneeId: 'tech-1',
+        checklist: requiredUnchecked,
+      });
+      expect(() =>
+        blocked.complete({ userId: 'tech-1', role: Role.TECHNICIAN }, { now: NOW }),
+      ).toThrow(ChecklistIncompleteError);
+
+      const optionalUnchecked: ChecklistItemSnapshot[] = [
+        {
+          id: 'chk-1',
+          position: 1,
+          label: 'Check coolant',
+          required: true,
+          done: true,
+          doneAt: NOW,
+          doneById: 'tech-1',
+        },
+        {
+          id: 'chk-2',
+          position: 2,
+          label: 'Wipe cabinet',
+          required: false,
+          done: false,
+          doneAt: null,
+          doneById: null,
+        },
+      ];
+      const allowed = makeOrder({
+        status: WorkOrderStatus.IN_PROGRESS,
+        assigneeId: 'tech-1',
+        checklist: optionalUnchecked,
+      });
+      const res = allowed.complete(
+        { userId: 'tech-1', role: Role.TECHNICIAN },
+        { completionNotes: '   ', now: NOW },
+      );
+      expect(res).toEqual({
+        fromStatus: WorkOrderStatus.IN_PROGRESS,
+        toStatus: WorkOrderStatus.COMPLETED,
+      });
+      expect(allowed.completionNotes).toBeNull();
+      expect(allowed.status).toBe(WorkOrderStatus.COMPLETED);
+    });
+
+    it('verify & reject: allows only MANAGER/ADMIN on COMPLETED order', () => {
+      const wo = makeOrder({ status: WorkOrderStatus.COMPLETED, assigneeId: 'tech-1' });
+      expect(() =>
+        wo.verify({ userId: 'tech-1', role: Role.TECHNICIAN }, { now: NOW }),
+      ).toThrow(WorkOrderForbiddenError);
+
+      const rejected = wo.reject(
+        { userId: 'mgr-1', role: Role.MANAGER },
+        { reason: '  Needs re-test  ', now: NOW },
+      );
+      expect(rejected).toEqual({
+        fromStatus: WorkOrderStatus.COMPLETED,
+        toStatus: WorkOrderStatus.IN_PROGRESS,
+        reason: 'Needs re-test',
+      });
+      expect(wo.status).toBe(WorkOrderStatus.IN_PROGRESS);
+
+      const ready = makeOrder({ status: WorkOrderStatus.COMPLETED, assigneeId: 'tech-1' });
+      expect(() =>
+        ready.reject({ userId: 'mgr-1', role: Role.MANAGER }, { reason: '  ', now: NOW }),
+      ).toThrow(WorkOrderValidationError);
+
+      const verified = ready.verify({ userId: 'adm-1', role: Role.ADMIN }, { now: NOW });
+      expect(verified).toEqual({
+        fromStatus: WorkOrderStatus.COMPLETED,
+        toStatus: WorkOrderStatus.VERIFIED,
+      });
+      expect(ready.status).toBe(WorkOrderStatus.VERIFIED);
     });
   });
 });

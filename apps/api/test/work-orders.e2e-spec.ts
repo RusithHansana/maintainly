@@ -340,4 +340,187 @@ describe('WorkOrdersController (e2e)', () => {
 
     emitSpy.mockRestore();
   });
+
+  it('runs full field execution lifecycle, checklist gate, and concurrent expectedVersion race', async () => {
+    const emitSpy = jest.spyOn(eventEmitter, 'emit');
+
+    // Create and assign to tech1
+    const createRes = await request(app.getHttpServer())
+      .post('/work-orders')
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .send({
+        title: `Lifecycle test ${runId}`,
+        description: 'Testing start, hold, resume, checklist, complete, reject, verify',
+        locationId,
+        assetId: activeAssetId,
+        categoryId,
+      })
+      .expect(201);
+
+    const woId = createRes.body.id as string;
+    createdWorkOrderIds.push(woId);
+
+    const reqItem = await prisma.checklistItem.create({
+      data: {
+        workOrderId: woId,
+        position: 1,
+        label: 'Shut off main breaker',
+        required: true,
+        done: false,
+      },
+    });
+    const optItem = await prisma.checklistItem.create({
+      data: {
+        workOrderId: woId,
+        position: 2,
+        label: 'Sweep floor',
+        required: false,
+        done: false,
+      },
+    });
+
+    await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/assign`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({
+        priority: Priority.HIGH,
+        assigneeId: userIds.tech1,
+        expectedVersion: 0,
+      })
+      .expect(200);
+
+    // Start work: ASSIGNED -> IN_PROGRESS
+    emitSpy.mockClear();
+    const startRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/start`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .send({ expectedVersion: 1 })
+      .expect(200);
+
+    expect(startRes.body.status).toBe(WorkOrderStatus.IN_PROGRESS);
+    expect(startRes.body.version).toBe(2);
+    expect(startRes.body.sla.respondedAt).toBeTruthy();
+    expect(emitSpy).toHaveBeenCalledWith(
+      WORK_ORDER_EVENTS.STATUS_CHANGED,
+      expect.objectContaining({
+        workOrderId: woId,
+        fromStatus: WorkOrderStatus.ASSIGNED,
+        toStatus: WorkOrderStatus.IN_PROGRESS,
+      }),
+    );
+
+    // Complete blocked while required checklist item unchecked (CHECKLIST_INCOMPLETE)
+    const blockedRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/complete`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .send({ expectedVersion: 2 })
+      .expect(409);
+    expect(blockedRes.body.code).toBe('CHECKLIST_INCOMPLETE');
+
+    // Toggle required item while IN_PROGRESS -> does not bump WorkOrder.version
+    const toggleRes = await request(app.getHttpServer())
+      .patch(`/work-orders/${woId}/checklist/${reqItem.id}`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .send({ done: true })
+      .expect(200);
+    expect(toggleRes.body.done).toBe(true);
+    expect(toggleRes.body.doneAt).toBeTruthy();
+    expect(toggleRes.body.doneById).toBe(userIds.tech1);
+
+    const afterToggle = await request(app.getHttpServer())
+      .get(`/work-orders/${woId}`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .expect(200);
+    expect(afterToggle.body.version).toBe(2);
+    expect(afterToggle.body.checklist).toHaveLength(2);
+    expect(afterToggle.body.checklist[0].id).toBe(reqItem.id);
+    expect(afterToggle.body.checklist[0].done).toBe(true);
+    expect(afterToggle.body.checklist[1].id).toBe(optItem.id);
+    expect(afterToggle.body.checklist[1].done).toBe(false);
+
+    // Hold -> Resume
+    const holdRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/hold`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .send({ reason: 'Waiting for replacement fuse', expectedVersion: 2 })
+      .expect(200);
+    expect(holdRes.body.status).toBe(WorkOrderStatus.ON_HOLD);
+    expect(holdRes.body.holdReason).toBe('Waiting for replacement fuse');
+    expect(holdRes.body.sla.holdStartedAt).toBeTruthy();
+    expect(holdRes.body.version).toBe(3);
+
+    const resumeRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/resume`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ expectedVersion: 3 })
+      .expect(200);
+    expect(resumeRes.body.status).toBe(WorkOrderStatus.IN_PROGRESS);
+    expect(resumeRes.body.holdReason).toBeNull();
+    expect(resumeRes.body.sla.holdStartedAt).toBeNull();
+    expect(resumeRes.body.version).toBe(4);
+
+    // Complete with optional notes omitted
+    const completeRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/complete`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .send({ expectedVersion: 4 })
+      .expect(200);
+    expect(completeRes.body.status).toBe(WorkOrderStatus.COMPLETED);
+    expect(completeRes.body.completionNotes).toBeNull();
+    expect(completeRes.body.sla.resolvedAt).toBeTruthy();
+    expect(completeRes.body.version).toBe(5);
+
+    // Reject with required reason -> IN_PROGRESS, clears resolvedAt
+    const rejectRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/reject`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ reason: 'Verify voltage reading', expectedVersion: 5 })
+      .expect(200);
+    expect(rejectRes.body.status).toBe(WorkOrderStatus.IN_PROGRESS);
+    expect(rejectRes.body.sla.resolvedAt).toBeNull();
+    expect(rejectRes.body.version).toBe(6);
+
+    // Complete again with notes
+    await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/complete`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .send({ completionNotes: 'Voltage verified at 240V', expectedVersion: 6 })
+      .expect(200);
+
+    // Concurrent verify calls at expectedVersion: 7 -> exactly one 200 and one 409
+    // (VERSION_CONFLICT if both read v7, or INVALID_TRANSITION if the loser reads v8 VERIFIED)
+    const historyBeforeRace = await prisma.workOrderStatusHistory.count({
+      where: { workOrderId: woId },
+    });
+    const [raceA, raceB] = await Promise.all([
+      request(app.getHttpServer())
+        .post(`/work-orders/${woId}/verify`)
+        .set('Authorization', `Bearer ${tokens.manager}`)
+        .send({ expectedVersion: 7 }),
+      request(app.getHttpServer())
+        .post(`/work-orders/${woId}/verify`)
+        .set('Authorization', `Bearer ${tokens.admin}`)
+        .send({ expectedVersion: 7 }),
+    ]);
+
+    const statuses = [raceA.status, raceB.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 409]);
+    const conflict = raceA.status === 409 ? raceA : raceB;
+    expect(['VERSION_CONFLICT', 'INVALID_TRANSITION']).toContain(
+      conflict.body.code,
+    );
+
+    const historyAfterRace = await prisma.workOrderStatusHistory.count({
+      where: { workOrderId: woId },
+    });
+    expect(historyAfterRace).toBe(historyBeforeRace + 1);
+
+    const finalOrder = await prisma.workOrder.findUniqueOrThrow({
+      where: { id: woId },
+    });
+    expect(finalOrder.status).toBe(WorkOrderStatus.VERIFIED);
+    expect(finalOrder.version).toBe(8);
+
+    emitSpy.mockRestore();
+  });
 });

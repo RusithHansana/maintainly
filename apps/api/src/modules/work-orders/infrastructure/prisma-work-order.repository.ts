@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   formatWorkOrderNumber,
+  type ChecklistItemDto,
   type PaginatedWorkOrdersResponseDto,
   type WorkOrderDetailDto,
   type WorkOrderSummaryDto,
@@ -18,9 +19,11 @@ import {
   WorkOrderRepository,
   type ListWorkOrdersFilter,
   type StatusHistoryWriteEntry,
+  type UpdateChecklistItemInput,
   type UpdateWorkOrderWithHistoryInput,
 } from '../application/work-order.repository';
 import {
+  ChecklistItemNotFoundError,
   VersionConflictError,
   WorkOrderNotFoundError,
 } from '../domain/errors';
@@ -72,6 +75,9 @@ const SUMMARY_INCLUDE = {
 
 const DETAIL_INCLUDE = {
   ...SUMMARY_INCLUDE,
+  checklist: {
+    orderBy: { position: 'asc' as const },
+  },
   history: {
     orderBy: { createdAt: 'asc' as const },
   },
@@ -155,6 +161,26 @@ function toSummaryDto(row: SummaryRow): WorkOrderSummaryDto {
   };
 }
 
+function toChecklistItemDto(item: {
+  id: string;
+  position: number;
+  label: string;
+  required: boolean;
+  done: boolean;
+  doneAt: Date | null;
+  doneById: string | null;
+}): ChecklistItemDto {
+  return {
+    id: item.id,
+    position: item.position,
+    label: item.label,
+    required: item.required,
+    done: item.done,
+    doneAt: item.doneAt?.toISOString() ?? null,
+    doneById: item.doneById,
+  };
+}
+
 function toDetailDto(
   row: DetailRow,
   actorNames: ReadonlyMap<string, string>,
@@ -164,6 +190,7 @@ function toDetailDto(
     description: row.description,
     holdReason: row.holdReason,
     completionNotes: row.completionNotes,
+    checklist: row.checklist.map(toChecklistItemDto),
     history: row.history.map((entry) => ({
       id: entry.id,
       fromStatus: (entry.fromStatus as WorkOrderStatus | null) ?? null,
@@ -183,7 +210,14 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
   }
 
   async findById(id: string): Promise<WorkOrder | null> {
-    const row = await this.prisma.workOrder.findUnique({ where: { id } });
+    const row = await this.prisma.workOrder.findUnique({
+      where: { id },
+      include: {
+        checklist: {
+          orderBy: { position: 'asc' },
+        },
+      },
+    });
     if (!row) return null;
     return new WorkOrder({
       id: row.id,
@@ -212,6 +246,15 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
         holdStartedAt: row.holdStartedAt,
         pausedWorkingMinutes: row.pausedWorkingMinutes,
       },
+      checklist: row.checklist.map((item) => ({
+        id: item.id,
+        position: item.position,
+        label: item.label,
+        required: item.required,
+        done: item.done,
+        doneAt: item.doneAt,
+        doneById: item.doneById,
+      })),
       version: row.version,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -334,15 +377,38 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
     input: UpdateWorkOrderWithHistoryInput,
   ): Promise<WorkOrderDetailDto> {
     return this.prisma.$transaction(async (tx) => {
+      const data: Prisma.WorkOrderUncheckedUpdateManyInput = {
+        status: input.data.status,
+        priority: input.data.priority,
+        assigneeId: input.data.assigneeId,
+        updatedAt: input.data.updatedAt,
+        version: { increment: 1 },
+      };
+      if (input.data.holdReason !== undefined) {
+        data.holdReason = input.data.holdReason;
+      }
+      if (input.data.completionNotes !== undefined) {
+        data.completionNotes = input.data.completionNotes;
+      }
+      if (input.data.respondedAt !== undefined) {
+        data.respondedAt = input.data.respondedAt;
+      }
+      if (input.data.resolvedAt !== undefined) {
+        data.resolvedAt = input.data.resolvedAt;
+      }
+      if (input.data.holdStartedAt !== undefined) {
+        data.holdStartedAt = input.data.holdStartedAt;
+      }
+      if (input.data.pausedWorkingMinutes !== undefined) {
+        data.pausedWorkingMinutes = input.data.pausedWorkingMinutes;
+      }
+      if (input.data.resolutionDueAt !== undefined) {
+        data.resolutionDueAt = input.data.resolutionDueAt;
+      }
+
       const updated = await tx.workOrder.updateMany({
         where: { id: input.id, version: input.expectedVersion },
-        data: {
-          status: input.data.status,
-          priority: input.data.priority,
-          assigneeId: input.data.assigneeId,
-          updatedAt: input.data.updatedAt,
-          version: { increment: 1 },
-        },
+        data,
       });
 
       if (updated.count === 0) {
@@ -376,6 +442,31 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
       const actorNames = await this.loadActorNames(tx, row.history);
       return toDetailDto(row, actorNames);
     });
+  }
+
+  async updateChecklistItem(
+    input: UpdateChecklistItemInput,
+  ): Promise<ChecklistItemDto> {
+    const updated = await this.prisma.checklistItem.updateMany({
+      where: {
+        id: input.itemId,
+        workOrderId: input.workOrderId,
+      },
+      data: {
+        done: input.done,
+        doneAt: input.doneAt,
+        doneById: input.doneById,
+      },
+    });
+
+    if (updated.count === 0) {
+      throw new ChecklistItemNotFoundError(input.itemId);
+    }
+
+    const row = await this.prisma.checklistItem.findUniqueOrThrow({
+      where: { id: input.itemId },
+    });
+    return toChecklistItemDto(row);
   }
 
   private async loadActorNames(
