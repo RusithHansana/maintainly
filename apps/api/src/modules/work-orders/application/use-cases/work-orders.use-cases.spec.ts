@@ -1,0 +1,549 @@
+import {
+  formatWorkOrderNumber,
+  type WorkOrderDetailDto,
+} from '@maintainly/contracts';
+import {
+  AssetStatus,
+  CalendarKind,
+  LocationType,
+  Priority,
+  Role,
+  WorkOrderSource,
+  WorkOrderStatus,
+} from '@maintainly/contracts/enums';
+import { Clock } from '../../../../shared/domain/clock.port';
+import { NotFoundError, ValidationError } from '../../../../shared/domain/errors';
+import { Asset, Category } from '../../../assets/domain/asset';
+import type { AssetRepository } from '../../../assets/application/ports/asset.repository';
+import type { CategoryRepository } from '../../../assets/application/ports/category.repository';
+import { User } from '../../../identity/domain/user';
+import type { UserRepository } from '../../../identity/application/ports/user.repository';
+import { Location } from '../../../locations/domain/location';
+import type { LocationRepository } from '../../../locations/application/ports/location.repository';
+import {
+  AssetRetiredError,
+  VersionConflictError,
+  WorkOrderForbiddenError,
+  WorkOrderNotFoundError,
+} from '../../domain/errors';
+import { WorkOrder } from '../../domain/work-order.aggregate';
+import { WORK_ORDER_EVENTS, type WorkOrderDomainEvent } from '../domain-events';
+import type { SlaClockPort } from '../sla-clock.port';
+import type { WorkOrderEventPublisher } from '../work-order-event-publisher.port';
+import type { WorkOrderRepository } from '../work-order.repository';
+import { AssignWorkOrderUseCase } from './assign-work-order.use-case';
+import { CancelWorkOrderUseCase } from './cancel-work-order.use-case';
+import { CreateWorkOrderUseCase } from './create-work-order.use-case';
+import { GetWorkOrderUseCase } from './get-work-order.use-case';
+import { ListWorkOrdersUseCase } from './list-work-orders.use-case';
+
+const NOW = new Date('2026-12-26T10:00:00.000Z');
+
+class FixedClock extends Clock {
+  now(): Date {
+    return NOW;
+  }
+}
+
+function makeDetail(overrides: Partial<WorkOrderDetailDto> = {}): WorkOrderDetailDto {
+  return {
+    id: overrides.id ?? '00000000-0000-4000-8000-000000000001',
+    number: overrides.number ?? 42,
+    formattedNumber: formatWorkOrderNumber(overrides.number ?? 42),
+    title: overrides.title ?? 'AC not cooling',
+    description: overrides.description ?? 'Warm air blowing from vent',
+    source: WorkOrderSource.REQUEST,
+    priority: overrides.priority ?? Priority.MEDIUM,
+    status: overrides.status ?? WorkOrderStatus.NEW,
+    version: overrides.version ?? 0,
+    holdReason: null,
+    completionNotes: null,
+    location: {
+      id: '00000000-0000-4000-8000-000000000010',
+      name: 'Room 101',
+      code: 'RM-101',
+      breadcrumb: 'Campus › Building A › Floor 1 › Room 101',
+    },
+    asset: null,
+    category: null,
+    requester: overrides.requester ?? {
+      id: 'req-1',
+      name: 'Maya',
+      email: 'maya@example.com',
+    },
+    assignee: overrides.assignee ?? null,
+    sla: {
+      slaCalendar: CalendarKind.ALWAYS_ON,
+      responseTargetMinutes: 480,
+      resolutionTargetMinutes: 2880,
+      atRiskThresholdPercent: 80,
+      responseDueAt: new Date(NOW.getTime() + 480 * 60_000).toISOString(),
+      resolutionDueAt: new Date(NOW.getTime() + 2880 * 60_000).toISOString(),
+      respondedAt: null,
+      resolvedAt: null,
+      holdStartedAt: null,
+      pausedWorkingMinutes: 0,
+    },
+    history: [],
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+}
+
+const fakeSlaClock: SlaClockPort = {
+  computeInitialSnapshot: (_priority, createdAt) => ({
+    slaCalendar: CalendarKind.ALWAYS_ON,
+    responseTargetMinutes: 480,
+    resolutionTargetMinutes: 2880,
+    atRiskThresholdPercent: 80,
+    responseDueAt: new Date(createdAt.getTime() + 480 * 60_000),
+    resolutionDueAt: new Date(createdAt.getTime() + 2880 * 60_000),
+    respondedAt: null,
+    resolvedAt: null,
+    holdStartedAt: null,
+    pausedWorkingMinutes: 0,
+  }),
+  onStarted: (s) => s,
+  onHeld: (s) => s,
+  onResumed: (s) => s,
+  onCompleted: (s) => s,
+  onRejected: (s) => s,
+};
+
+function makeOrder(overrides: Partial<{ status: WorkOrderStatus; version: number; requesterId: string; assigneeId: string | null }> = {}) {
+  return new WorkOrder({
+    id: '00000000-0000-4000-8000-000000000001',
+    number: 42,
+    title: 'AC not cooling',
+    description: 'Warm air blowing from vent',
+    source: WorkOrderSource.REQUEST,
+    priority: Priority.MEDIUM,
+    status: overrides.status ?? WorkOrderStatus.NEW,
+    categoryId: null,
+    locationId: '00000000-0000-4000-8000-000000000010',
+    assetId: null,
+    requesterId: overrides.requesterId ?? 'req-1',
+    assigneeId: overrides.assigneeId ?? null,
+    holdReason: null,
+    completionNotes: null,
+    sla: fakeSlaClock.computeInitialSnapshot(Priority.MEDIUM, NOW),
+    version: overrides.version ?? 0,
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
+}
+
+function makePublisher() {
+  const published: WorkOrderDomainEvent[] = [];
+  const publisher: WorkOrderEventPublisher = {
+    publish: (event) => {
+      published.push(event);
+    },
+    publishAll: (events) => {
+      published.push(...events);
+    },
+  };
+  return { published, publisher };
+}
+
+describe('Work orders use cases', () => {
+  const clock = new FixedClock();
+  const slaClock = fakeSlaClock;
+
+  const activeLocation = new Location({
+    id: 'loc-1',
+    parentId: null,
+    type: LocationType.SITE,
+    name: 'Campus',
+    code: 'CAMP',
+  });
+
+  const makeAsset = (status: AssetStatus) =>
+    new Asset({
+      id: 'asset-1',
+      name: 'Chiller 1',
+      assetTypeId: 'at-1',
+      locationId: 'loc-1',
+      serialNumber: 'SN-1',
+      installDate: null,
+      status,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+
+  const techUser = new User({
+    id: 'tech-1',
+    email: 'sam@example.com',
+    name: 'Sam',
+    role: Role.TECHNICIAN,
+    active: true,
+    passwordHash: 'hash',
+  });
+
+  describe('CreateWorkOrderUseCase', () => {
+    it('creates a work order and emits work-order.created after commit', async () => {
+      const { published, publisher } = makePublisher();
+      const repo = {
+        createWithHistory: jest.fn().mockResolvedValue(makeDetail()),
+      } as unknown as WorkOrderRepository;
+      const locations = {
+        findById: jest.fn().mockResolvedValue(activeLocation),
+      } as unknown as LocationRepository;
+      const assets = {
+        findById: jest.fn().mockResolvedValue(makeAsset(AssetStatus.ACTIVE)),
+      } as unknown as AssetRepository;
+      const categories = {
+        findById: jest.fn().mockResolvedValue(new Category({ id: 'cat-1', name: 'HVAC' })),
+      } as unknown as CategoryRepository;
+
+      const useCase = new CreateWorkOrderUseCase(
+        repo,
+        locations,
+        assets,
+        categories,
+        slaClock,
+        publisher,
+        clock,
+      );
+
+      const res = await useCase.execute({
+        actor: { userId: 'req-1', role: Role.REQUESTER },
+        title: 'AC not cooling',
+        description: 'Warm air blowing from vent',
+        locationId: 'loc-1',
+        assetId: 'asset-1',
+        categoryId: 'cat-1',
+      });
+
+      expect(res.formattedNumber).toBe('WO-0042');
+      expect(published).toHaveLength(1);
+      expect(published[0].name).toBe(WORK_ORDER_EVENTS.CREATED);
+    });
+
+    it('rejects RETIRED asset with AssetRetiredError and emits zero events', async () => {
+      const { published, publisher } = makePublisher();
+      const repo = { createWithHistory: jest.fn() } as unknown as WorkOrderRepository;
+      const locations = {
+        findById: jest.fn().mockResolvedValue(activeLocation),
+      } as unknown as LocationRepository;
+      const assets = {
+        findById: jest.fn().mockResolvedValue(makeAsset(AssetStatus.RETIRED)),
+      } as unknown as AssetRepository;
+      const categories = { findById: jest.fn() } as unknown as CategoryRepository;
+
+      const useCase = new CreateWorkOrderUseCase(
+        repo,
+        locations,
+        assets,
+        categories,
+        slaClock,
+        publisher,
+        clock,
+      );
+
+      await expect(
+        useCase.execute({
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          title: 'Fix retired unit',
+          description: 'Desc',
+          locationId: 'loc-1',
+          assetId: 'asset-1',
+        }),
+      ).rejects.toThrow(AssetRetiredError);
+      expect(published).toHaveLength(0);
+    });
+
+    it('emits zero events when create transaction rolls back (E02-REQ-12)', async () => {
+      const { published, publisher } = makePublisher();
+      const repo = {
+        createWithHistory: jest.fn().mockRejectedValue(new Error('DB rollback')),
+      } as unknown as WorkOrderRepository;
+      const locations = {
+        findById: jest.fn().mockResolvedValue(activeLocation),
+      } as unknown as LocationRepository;
+      const assets = { findById: jest.fn() } as unknown as AssetRepository;
+      const categories = { findById: jest.fn() } as unknown as CategoryRepository;
+
+      const useCase = new CreateWorkOrderUseCase(
+        repo,
+        locations,
+        assets,
+        categories,
+        slaClock,
+        publisher,
+        clock,
+      );
+
+      await expect(
+        useCase.execute({
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          title: 'AC',
+          description: 'Broken',
+          locationId: 'loc-1',
+        }),
+      ).rejects.toThrow('DB rollback');
+      expect(published).toHaveLength(0);
+    });
+
+    it('throws NotFoundError when location/asset/category missing', async () => {
+      const { publisher } = makePublisher();
+      const repo = { createWithHistory: jest.fn() } as unknown as WorkOrderRepository;
+      const useCase = new CreateWorkOrderUseCase(
+        repo,
+        { findById: jest.fn().mockResolvedValue(null) } as unknown as LocationRepository,
+        { findById: jest.fn() } as unknown as AssetRepository,
+        { findById: jest.fn() } as unknown as CategoryRepository,
+        slaClock,
+        publisher,
+        clock,
+      );
+
+      await expect(
+        useCase.execute({
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          title: 'AC',
+          description: 'Broken',
+          locationId: 'missing',
+        }),
+      ).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe('ListWorkOrdersUseCase & GetWorkOrderUseCase', () => {
+    it('enforces role scoping in list filter', async () => {
+      const list = jest.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 });
+      const useCase = new ListWorkOrdersUseCase({ list } as unknown as WorkOrderRepository);
+
+      await useCase.execute(
+        { userId: 'req-1', role: Role.REQUESTER },
+        { requesterId: 'someone-else', page: 1, pageSize: 20 },
+      );
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ requesterId: 'req-1' }),
+      );
+
+      await useCase.execute(
+        { userId: 'tech-1', role: Role.TECHNICIAN },
+        { assigneeId: 'someone-else', page: 1, pageSize: 20 },
+      );
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ assigneeId: 'tech-1' }),
+      );
+
+      await useCase.execute(
+        { userId: 'mgr-1', role: Role.MANAGER },
+        { page: 1, pageSize: 20 },
+      );
+      expect(list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ requesterId: undefined, assigneeId: undefined }),
+      );
+    });
+
+    it('denies out-of-scope detail read and throws 404 if missing', async () => {
+      const useCase = new GetWorkOrderUseCase({
+        findDetailById: jest.fn().mockResolvedValue(makeDetail({ requester: { id: 'req-1', name: 'M', email: 'm@x.com' } })),
+      } as unknown as WorkOrderRepository);
+
+      await expect(
+        useCase.execute({ userId: 'req-2', role: Role.REQUESTER }, 'wo-1'),
+      ).rejects.toThrow(WorkOrderForbiddenError);
+
+      const missingUseCase = new GetWorkOrderUseCase({
+        findDetailById: jest.fn().mockResolvedValue(null),
+      } as unknown as WorkOrderRepository);
+      await expect(
+        missingUseCase.execute({ userId: 'mgr-1', role: Role.MANAGER }, 'wo-missing'),
+      ).rejects.toThrow(WorkOrderNotFoundError);
+    });
+  });
+
+  describe('AssignWorkOrderUseCase', () => {
+    it('assigns NEW order and emits assigned + status-changed after commit', async () => {
+      const { published, publisher } = makePublisher();
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ status: WorkOrderStatus.NEW, version: 0 })),
+        updateWithHistory: jest.fn().mockResolvedValue(makeDetail({ status: WorkOrderStatus.ASSIGNED, version: 1, priority: Priority.HIGH })),
+      } as unknown as WorkOrderRepository;
+      const users = {
+        findById: jest.fn().mockResolvedValue(techUser),
+      } as unknown as UserRepository;
+
+      const useCase = new AssignWorkOrderUseCase(repo, users, publisher, clock);
+      await useCase.execute({
+        id: 'wo-1',
+        actor: { userId: 'mgr-1', role: Role.MANAGER },
+        priority: Priority.HIGH,
+        assigneeId: 'tech-1',
+        expectedVersion: 0,
+      });
+
+      expect(published.map((e) => e.name)).toEqual([
+        WORK_ORDER_EVENTS.ASSIGNED,
+        WORK_ORDER_EVENTS.STATUS_CHANGED,
+      ]);
+    });
+
+    it('emits only assigned event on reassignment', async () => {
+      const { published, publisher } = makePublisher();
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ status: WorkOrderStatus.IN_PROGRESS, version: 2, assigneeId: 'tech-old' })),
+        updateWithHistory: jest.fn().mockResolvedValue(makeDetail({ status: WorkOrderStatus.IN_PROGRESS, version: 3 })),
+      } as unknown as WorkOrderRepository;
+      const users = {
+        findById: jest.fn().mockResolvedValue(techUser),
+      } as unknown as UserRepository;
+
+      const useCase = new AssignWorkOrderUseCase(repo, users, publisher, clock);
+      await useCase.execute({
+        id: 'wo-1',
+        actor: { userId: 'adm-1', role: Role.ADMIN },
+        priority: Priority.CRITICAL,
+        assigneeId: 'tech-1',
+        expectedVersion: 2,
+      });
+
+      expect(published.map((e) => e.name)).toEqual([WORK_ORDER_EVENTS.ASSIGNED]);
+    });
+
+    it('rejects inactive or non-technician assignee and stale version', async () => {
+      const { published, publisher } = makePublisher();
+      const inactiveTech = new User({
+        id: 'tech-2',
+        email: 'i@x.com',
+        name: 'Inactive',
+        role: Role.TECHNICIAN,
+        active: false,
+        passwordHash: 'hash',
+      });
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ status: WorkOrderStatus.NEW, version: 1 })),
+        updateWithHistory: jest.fn(),
+      } as unknown as WorkOrderRepository;
+
+      const inactiveUseCase = new AssignWorkOrderUseCase(
+        repo,
+        { findById: jest.fn().mockResolvedValue(inactiveTech) } as unknown as UserRepository,
+        publisher,
+        clock,
+      );
+      await expect(
+        inactiveUseCase.execute({
+          id: 'wo-1',
+          actor: { userId: 'mgr-1', role: Role.MANAGER },
+          priority: Priority.HIGH,
+          assigneeId: 'tech-2',
+          expectedVersion: 1,
+        }),
+      ).rejects.toThrow(ValidationError);
+
+      const staleUseCase = new AssignWorkOrderUseCase(
+        repo,
+        { findById: jest.fn().mockResolvedValue(techUser) } as unknown as UserRepository,
+        publisher,
+        clock,
+      );
+      await expect(
+        staleUseCase.execute({
+          id: 'wo-1',
+          actor: { userId: 'mgr-1', role: Role.MANAGER },
+          priority: Priority.HIGH,
+          assigneeId: 'tech-1',
+          expectedVersion: 0,
+        }),
+      ).rejects.toThrow(VersionConflictError);
+      expect(published).toHaveLength(0);
+    });
+
+    it('emits zero events when assign transaction rolls back', async () => {
+      const { published, publisher } = makePublisher();
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ status: WorkOrderStatus.NEW, version: 0 })),
+        updateWithHistory: jest.fn().mockRejectedValue(new Error('TX failed')),
+      } as unknown as WorkOrderRepository;
+      const users = {
+        findById: jest.fn().mockResolvedValue(techUser),
+      } as unknown as UserRepository;
+
+      const useCase = new AssignWorkOrderUseCase(repo, users, publisher, clock);
+      await expect(
+        useCase.execute({
+          id: 'wo-1',
+          actor: { userId: 'mgr-1', role: Role.MANAGER },
+          priority: Priority.HIGH,
+          assigneeId: 'tech-1',
+          expectedVersion: 0,
+        }),
+      ).rejects.toThrow('TX failed');
+      expect(published).toHaveLength(0);
+    });
+  });
+
+  describe('CancelWorkOrderUseCase', () => {
+    it('cancels and emits status-changed after commit, zero events on rollback', async () => {
+      const { published, publisher } = makePublisher();
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ status: WorkOrderStatus.NEW, version: 0, requesterId: 'req-1' })),
+        updateWithHistory: jest.fn().mockResolvedValue(makeDetail({ status: WorkOrderStatus.CANCELLED, version: 1 })),
+      } as unknown as WorkOrderRepository;
+
+      const useCase = new CancelWorkOrderUseCase(repo, publisher, clock);
+      await useCase.execute({
+        id: 'wo-1',
+        actor: { userId: 'req-1', role: Role.REQUESTER },
+        reason: 'Fixed already',
+        expectedVersion: 0,
+      });
+
+      expect(published).toHaveLength(1);
+      expect(published[0].name).toBe(WORK_ORDER_EVENTS.STATUS_CHANGED);
+
+      const failRepo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ status: WorkOrderStatus.NEW, version: 0, requesterId: 'req-1' })),
+        updateWithHistory: jest.fn().mockRejectedValue(new Error('Cancel TX failed')),
+      } as unknown as WorkOrderRepository;
+      const { published: failEvents, publisher: failPublisher } = makePublisher();
+      const failUseCase = new CancelWorkOrderUseCase(failRepo, failPublisher, clock);
+      await expect(
+        failUseCase.execute({
+          id: 'wo-1',
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          reason: 'Fixed already',
+          expectedVersion: 0,
+        }),
+      ).rejects.toThrow('Cancel TX failed');
+      expect(failEvents).toHaveLength(0);
+    });
+
+    it('throws WorkOrderForbiddenError instead of VersionConflictError for unauthorized cancel with stale version', async () => {
+      const { published, publisher } = makePublisher();
+      const repo = {
+        findById: jest.fn().mockResolvedValue(
+          makeOrder({ status: WorkOrderStatus.ASSIGNED, version: 3, requesterId: 'req-1' }),
+        ),
+        updateWithHistory: jest.fn(),
+      } as unknown as WorkOrderRepository;
+
+      const useCase = new CancelWorkOrderUseCase(repo, publisher, clock);
+      await expect(
+        useCase.execute({
+          id: 'wo-1',
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          reason: 'No longer needed',
+          expectedVersion: 0,
+        }),
+      ).rejects.toThrow(WorkOrderForbiddenError);
+
+      await expect(
+        useCase.execute({
+          id: 'wo-1',
+          actor: { userId: 'req-2', role: Role.REQUESTER },
+          reason: 'Not mine',
+          expectedVersion: 0,
+        }),
+      ).rejects.toThrow(WorkOrderForbiddenError);
+
+      expect(repo.updateWithHistory).not.toHaveBeenCalled();
+      expect(published).toHaveLength(0);
+    });
+  });
+});
