@@ -1,0 +1,395 @@
+import { Injectable } from '@nestjs/common';
+import {
+  formatWorkOrderNumber,
+  type PaginatedWorkOrdersResponseDto,
+  type WorkOrderDetailDto,
+  type WorkOrderSummaryDto,
+} from '@maintainly/contracts';
+import type {
+  AssetStatus,
+  CalendarKind,
+  Priority,
+  WorkOrderSource,
+  WorkOrderStatus,
+} from '@maintainly/contracts/enums';
+import type { Prisma } from '../../../generated/prisma/client';
+import { PrismaService } from '../../../shared/infrastructure/prisma.service';
+import {
+  WorkOrderRepository,
+  type ListWorkOrdersFilter,
+  type StatusHistoryWriteEntry,
+  type UpdateWorkOrderWithHistoryInput,
+} from '../application/work-order.repository';
+import {
+  VersionConflictError,
+  WorkOrderNotFoundError,
+} from '../domain/errors';
+import { WorkOrder } from '../domain/work-order.aggregate';
+
+const LOCATION_INCLUDE = {
+  parent: {
+    include: {
+      parent: {
+        include: {
+          parent: true,
+        },
+      },
+    },
+  },
+} as const;
+
+const SUMMARY_INCLUDE = {
+  location: { include: LOCATION_INCLUDE },
+  asset: {
+    select: {
+      id: true,
+      name: true,
+      serialNumber: true,
+      status: true,
+    },
+  },
+  category: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+  requester: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+    },
+  },
+  assignee: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+    },
+  },
+} as const;
+
+const DETAIL_INCLUDE = {
+  ...SUMMARY_INCLUDE,
+  history: {
+    orderBy: { createdAt: 'asc' as const },
+  },
+} as const;
+
+type LocationWithParents = {
+  id: string;
+  name: string;
+  code: string | null;
+  parent?: LocationWithParents | null;
+};
+
+function buildLocationBreadcrumb(location: LocationWithParents): string {
+  const parts: string[] = [];
+  let cursor: LocationWithParents | null | undefined = location;
+  while (cursor) {
+    parts.unshift(cursor.name);
+    cursor = cursor.parent;
+  }
+  return parts.join(' › ');
+}
+
+type SummaryRow = Prisma.WorkOrderGetPayload<{ include: typeof SUMMARY_INCLUDE }>;
+type DetailRow = Prisma.WorkOrderGetPayload<{ include: typeof DETAIL_INCLUDE }>;
+
+function toSummaryDto(row: SummaryRow): WorkOrderSummaryDto {
+  return {
+    id: row.id,
+    number: row.number,
+    formattedNumber: formatWorkOrderNumber(row.number),
+    title: row.title,
+    source: row.source as WorkOrderSource,
+    priority: row.priority as Priority,
+    status: row.status as WorkOrderStatus,
+    version: row.version,
+    location: {
+      id: row.location.id,
+      name: row.location.name,
+      code: row.location.code,
+      breadcrumb: buildLocationBreadcrumb(row.location),
+    },
+    asset: row.asset
+      ? {
+          id: row.asset.id,
+          name: row.asset.name,
+          serialNumber: row.asset.serialNumber,
+          status: row.asset.status as AssetStatus,
+        }
+      : null,
+    category: row.category
+      ? { id: row.category.id, name: row.category.name }
+      : null,
+    requester: row.requester
+      ? {
+          id: row.requester.id,
+          name: row.requester.name,
+          email: row.requester.email,
+        }
+      : null,
+    assignee: row.assignee
+      ? {
+          id: row.assignee.id,
+          name: row.assignee.name,
+          email: row.assignee.email,
+        }
+      : null,
+    sla: {
+      slaCalendar: row.slaCalendar as CalendarKind,
+      responseTargetMinutes: row.responseTargetMinutes,
+      resolutionTargetMinutes: row.resolutionTargetMinutes,
+      atRiskThresholdPercent: row.atRiskThresholdPercent,
+      responseDueAt: row.responseDueAt.toISOString(),
+      resolutionDueAt: row.resolutionDueAt.toISOString(),
+      respondedAt: row.respondedAt?.toISOString() ?? null,
+      resolvedAt: row.resolvedAt?.toISOString() ?? null,
+      holdStartedAt: row.holdStartedAt?.toISOString() ?? null,
+      pausedWorkingMinutes: row.pausedWorkingMinutes,
+    },
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toDetailDto(
+  row: DetailRow,
+  actorNames: ReadonlyMap<string, string>,
+): WorkOrderDetailDto {
+  return {
+    ...toSummaryDto(row),
+    description: row.description,
+    holdReason: row.holdReason,
+    completionNotes: row.completionNotes,
+    history: row.history.map((entry) => ({
+      id: entry.id,
+      fromStatus: (entry.fromStatus as WorkOrderStatus | null) ?? null,
+      toStatus: entry.toStatus as WorkOrderStatus,
+      actorId: entry.actorId,
+      actorName: actorNames.get(entry.actorId) ?? 'Unknown user',
+      reason: entry.reason,
+      createdAt: entry.createdAt.toISOString(),
+    })),
+  };
+}
+
+@Injectable()
+export class PrismaWorkOrderRepository extends WorkOrderRepository {
+  constructor(private readonly prisma: PrismaService) {
+    super();
+  }
+
+  async findById(id: string): Promise<WorkOrder | null> {
+    const row = await this.prisma.workOrder.findUnique({ where: { id } });
+    if (!row) return null;
+    return new WorkOrder({
+      id: row.id,
+      number: row.number,
+      title: row.title,
+      description: row.description,
+      source: row.source as WorkOrderSource,
+      priority: row.priority as Priority,
+      status: row.status as WorkOrderStatus,
+      categoryId: row.categoryId,
+      locationId: row.locationId,
+      assetId: row.assetId,
+      requesterId: row.requesterId,
+      assigneeId: row.assigneeId,
+      holdReason: row.holdReason,
+      completionNotes: row.completionNotes,
+      sla: {
+        slaCalendar: row.slaCalendar as CalendarKind,
+        responseTargetMinutes: row.responseTargetMinutes,
+        resolutionTargetMinutes: row.resolutionTargetMinutes,
+        atRiskThresholdPercent: row.atRiskThresholdPercent,
+        responseDueAt: row.responseDueAt,
+        resolutionDueAt: row.resolutionDueAt,
+        respondedAt: row.respondedAt,
+        resolvedAt: row.resolvedAt,
+        holdStartedAt: row.holdStartedAt,
+        pausedWorkingMinutes: row.pausedWorkingMinutes,
+      },
+      version: row.version,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    });
+  }
+
+  async findDetailById(id: string): Promise<WorkOrderDetailDto | null> {
+    const row = await this.prisma.workOrder.findUnique({
+      where: { id },
+      include: DETAIL_INCLUDE,
+    });
+    if (!row) return null;
+    const actorNames = await this.loadActorNames(this.prisma, row.history);
+    return toDetailDto(row, actorNames);
+  }
+
+  async list(
+    filter: ListWorkOrdersFilter,
+  ): Promise<PaginatedWorkOrdersResponseDto> {
+    const where: Prisma.WorkOrderWhereInput = {};
+    if (filter.status) where.status = filter.status;
+    if (filter.priority) where.priority = filter.priority;
+    if (filter.assigneeId) where.assigneeId = filter.assigneeId;
+    if (filter.requesterId) where.requesterId = filter.requesterId;
+    if (filter.locationId) where.locationId = filter.locationId;
+    if (filter.assetId) where.assetId = filter.assetId;
+
+    if (filter.search) {
+      const q = filter.search.trim();
+      const numberMatch = /^(?:WO-)?0*(\d+)$/i.exec(q);
+      const orConditions: Prisma.WorkOrderWhereInput[] = [
+        { title: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
+      ];
+      if (numberMatch) {
+        const parsed = Number.parseInt(numberMatch[1], 10);
+        if (Number.isSafeInteger(parsed) && parsed > 0) {
+          orConditions.push({ number: parsed });
+        }
+      }
+      where.OR = orConditions;
+    }
+
+    const skip = (filter.page - 1) * filter.pageSize;
+    const [rows, total] = await Promise.all([
+      this.prisma.workOrder.findMany({
+        where,
+        include: SUMMARY_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: filter.pageSize,
+      }),
+      this.prisma.workOrder.count({ where }),
+    ]);
+
+    return {
+      items: rows.map(toSummaryDto),
+      total,
+      page: filter.page,
+      pageSize: filter.pageSize,
+    };
+  }
+
+  async createWithHistory(
+    workOrder: WorkOrder,
+    historyEntry: StatusHistoryWriteEntry,
+  ): Promise<WorkOrderDetailDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const sla = workOrder.sla;
+      await tx.workOrder.create({
+        data: {
+          id: workOrder.id,
+          title: workOrder.title,
+          description: workOrder.description,
+          source: workOrder.source,
+          priority: workOrder.priority,
+          status: workOrder.status,
+          categoryId: workOrder.categoryId,
+          locationId: workOrder.locationId,
+          assetId: workOrder.assetId,
+          requesterId: workOrder.requesterId,
+          assigneeId: workOrder.assigneeId,
+          slaCalendar: sla.slaCalendar,
+          responseTargetMinutes: sla.responseTargetMinutes,
+          resolutionTargetMinutes: sla.resolutionTargetMinutes,
+          atRiskThresholdPercent: sla.atRiskThresholdPercent,
+          responseDueAt: sla.responseDueAt,
+          resolutionDueAt: sla.resolutionDueAt,
+          respondedAt: sla.respondedAt,
+          resolvedAt: sla.resolvedAt,
+          holdStartedAt: sla.holdStartedAt,
+          pausedWorkingMinutes: sla.pausedWorkingMinutes,
+          version: workOrder.version,
+          createdAt: workOrder.createdAt,
+          updatedAt: workOrder.updatedAt,
+        },
+      });
+
+      await tx.workOrderStatusHistory.create({
+        data: {
+          workOrderId: workOrder.id,
+          fromStatus: historyEntry.fromStatus,
+          toStatus: historyEntry.toStatus,
+          actorId: historyEntry.actorId,
+          reason: historyEntry.reason ?? null,
+          createdAt: historyEntry.createdAt,
+        },
+      });
+
+      const created = await tx.workOrder.findUniqueOrThrow({
+        where: { id: workOrder.id },
+        include: DETAIL_INCLUDE,
+      });
+      const actorNames = await this.loadActorNames(tx, created.history);
+      return toDetailDto(created, actorNames);
+    });
+  }
+
+  async updateWithHistory(
+    input: UpdateWorkOrderWithHistoryInput,
+  ): Promise<WorkOrderDetailDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.workOrder.updateMany({
+        where: { id: input.id, version: input.expectedVersion },
+        data: {
+          status: input.data.status,
+          priority: input.data.priority,
+          assigneeId: input.data.assigneeId,
+          updatedAt: input.data.updatedAt,
+          version: { increment: 1 },
+        },
+      });
+
+      if (updated.count === 0) {
+        const exists = await tx.workOrder.findUnique({
+          where: { id: input.id },
+          select: { id: true },
+        });
+        if (!exists) {
+          throw new WorkOrderNotFoundError(input.id);
+        }
+        throw new VersionConflictError();
+      }
+
+      if (input.historyEntry) {
+        await tx.workOrderStatusHistory.create({
+          data: {
+            workOrderId: input.id,
+            fromStatus: input.historyEntry.fromStatus,
+            toStatus: input.historyEntry.toStatus,
+            actorId: input.historyEntry.actorId,
+            reason: input.historyEntry.reason ?? null,
+            createdAt: input.historyEntry.createdAt,
+          },
+        });
+      }
+
+      const row = await tx.workOrder.findUniqueOrThrow({
+        where: { id: input.id },
+        include: DETAIL_INCLUDE,
+      });
+      const actorNames = await this.loadActorNames(tx, row.history);
+      return toDetailDto(row, actorNames);
+    });
+  }
+
+  private async loadActorNames(
+    client: Pick<Prisma.TransactionClient, 'user'>,
+    history: readonly { actorId: string }[],
+  ): Promise<Map<string, string>> {
+    const actorIds = [...new Set(history.map((h) => h.actorId))];
+    if (actorIds.length === 0) {
+      return new Map();
+    }
+    const users = await client.user.findMany({
+      where: { id: { in: actorIds } },
+      select: { id: true, name: true },
+    });
+    return new Map(users.map((u) => [u.id, u.name]));
+  }
+}

@@ -3,14 +3,15 @@ title: 'Work order creation, role-scoped queue, and triage/assignment'
 type: feature
 ticket: '1'
 created: '2026-12-26'
-status: draft
+status: built
 baseline_revision: '0505a5f22bf24474bfe515551970d5c3055ae15f'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: 'quick'
+review_source: 'pinned'
+lenses_ran:
+  - quick
 review_loop_iteration: 0
 context:
   - _bmad-output/ux-system-maintainly/DESIGN.md
@@ -90,18 +91,18 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `packages/contracts/src/work-orders.ts` & `index.ts` -- Add Zod schemas/types for create, list query, paginated response, detail (including history), assign, cancel, and domain event payload shapes -- Single source of truth for API validation and web forms.
-- [ ] `apps/api/package.json` & `apps/api/src/app.module.ts` -- Install `@nestjs/event-emitter` and register `EventEmitterModule.forRoot()` -- Enables after-commit domain events (`E02-REQ-12`).
-- [ ] `apps/api/src/modules/identity/identity.module.ts` & `assets/.../category.repository.ts` -- Export `UserRepository` from `IdentityModule`; add `findById` to `CategoryRepository` -- Avoids cross-module `infrastructure/` imports (`.dependency-cruiser.cjs`).
-- [ ] `apps/api/src/modules/work-orders/domain/` -- Add pure-TS `work-order.aggregate.ts` (status transitions, role checks for create/view/assign/reassign/cancel, trimmed-reason guard, retired-asset guard) and `sla-snapshot.ts` types -- Enforces `INV-1`, `INV-2`, `INV-5`.
-- [ ] `apps/api/src/modules/work-orders/application/` -- Add `sla-clock.port.ts`, `work-order.repository.ts`, `work-order-event-publisher.port.ts`, `domain-events.ts`, and use cases (`create-work-order`, `list-work-orders`, `get-work-order`, `assign-work-order`, `cancel-work-order`) -- Coordinates ports, RBAC scoping, and after-commit event publishing.
-- [ ] `apps/api/src/modules/work-orders/infrastructure/` -- Add `fallback-sla-clock.adapter.ts` (24x7 durations), `prisma-work-order.repository.ts` (atomic `updateMany` optimistic lock + `WorkOrderStatusHistory.create` inside `prisma.$transaction`, paginated query with location/asset/user joins), and `event-emitter-publisher.adapter.ts` -- Ensures atomic `INV-8` history and rollback-safe `E02-REQ-12` events.
-- [ ] `apps/api/src/modules/work-orders/presentation/` & `work-orders.module.ts` -- Add `WorkOrdersController` (`POST /work-orders`, `GET /work-orders`, `GET /work-orders/:id`, `POST /work-orders/:id/assign`, `POST /work-orders/:id/cancel`) with `@Roles` and Zod `StandardSchemaValidationPipe`; wire `WorkOrdersModule` in `AppModule` -- Exposes REST contract.
-- [ ] `apps/api/src/modules/work-orders/**/*.spec.ts` & `apps/api/test/work-orders.e2e-spec.ts` -- Unit-test pure domain rules, 24x7 `SlaClockPort`, and all use cases (covering every matrix row + rollback event non-emission); add Supertest e2e covering auth/RBAC, `ASSET_RETIRED`, scoping, assign/reassign, cancel guards, and after-commit event spy -- Proves `OKR-2`, `OKR-3`, and high-risk rollback check.
-- [ ] `apps/web/package.json` & `apps/web/src/components/ui/{dialog,textarea,skeleton,card}.tsx` -- Install `@tanstack/react-table` and add missing shadcn/ui primitives matching `@base-ui/react` v1 -- Required by `E02-REQ-05` and UX contract dialogs.
-- [ ] `apps/web/src/app/api/work-orders/**` -- Add BFF route handlers: `route.ts` (`GET`, `POST`), `[id]/route.ts` (`GET`), `[id]/assign/route.ts` (`POST`), `[id]/cancel/route.ts` (`POST`) using `proxyToApi` -- Preserves cookie-only auth (`INV-3`).
-- [ ] `apps/web/src/components/work-orders/` -- Add shared status/priority/SLA badge helpers (using Graphite & Signal Teal tokens), `WorkOrdersQueue` (mobile `< 768px` stacked `work-order-card` + desktop `>= 768px` TanStack Table with search/status/priority filters, skeletons, empty states, error retry), `NewWorkOrderForm` (cascading `Site -> Building -> Floor -> Room` picker, asset dropdown with `RETIRED` disabled, category select, `ASSET_RETIRED` highlight), and `WorkOrderDetail` (header, metadata, SLA badge, immutable history timeline, single-overlay *Triage & Assign* and *Cancel* dialogs) -- Delivers `E02-REQ-05`, `E02-REQ-05a`, `E02-REQ-06`, `E02-REQ-07`.
-- [ ] `apps/web/src/app/(app)/work-orders/{page,new/page,[id]/page}.tsx` -- Wire Server Components with `export const instant = false;` and `getSessionUser`; gate `/work-orders/new` against `TECHNICIAN` with `ForbiddenNotice` -- Matches existing `(app)` route conventions.
+- [x] `packages/contracts/src/work-orders.ts` & `index.ts` -- Add Zod schemas/types for create, list query, paginated response, detail (including history), assign, cancel, and domain event payload shapes -- Single source of truth for API validation and web forms.
+- [x] `apps/api/package.json` & `apps/api/src/app.module.ts` -- Install `@nestjs/event-emitter` and register `EventEmitterModule.forRoot()` -- Enables after-commit domain events (`E02-REQ-12`).
+- [x] `apps/api/src/modules/identity/identity.module.ts` & `assets/.../category.repository.ts` -- Export `UserRepository` from `IdentityModule`; add `findById` to `CategoryRepository` -- Avoids cross-module `infrastructure/` imports (`.dependency-cruiser.cjs`).
+- [x] `apps/api/src/modules/work-orders/domain/` -- Add pure-TS `work-order.aggregate.ts` (status transitions, role checks for create/view/assign/reassign/cancel, trimmed-reason guard, retired-asset guard) and `sla-snapshot.ts` types -- Enforces `INV-1`, `INV-2`, `INV-5`.
+- [x] `apps/api/src/modules/work-orders/application/` -- Add `sla-clock.port.ts`, `work-order.repository.ts`, `work-order-event-publisher.port.ts`, `domain-events.ts`, and use cases (`create-work-order`, `list-work-orders`, `get-work-order`, `assign-work-order`, `cancel-work-order`) -- Coordinates ports, RBAC scoping, and after-commit event publishing.
+- [x] `apps/api/src/modules/work-orders/infrastructure/` -- Add `fallback-sla-clock.adapter.ts` (24x7 durations), `prisma-work-order.repository.ts` (atomic `updateMany` optimistic lock + `WorkOrderStatusHistory.create` inside `prisma.$transaction`, paginated query with location/asset/user joins), and `event-emitter-publisher.adapter.ts` -- Ensures atomic `INV-8` history and rollback-safe `E02-REQ-12` events.
+- [x] `apps/api/src/modules/work-orders/presentation/` & `work-orders.module.ts` -- Add `WorkOrdersController` (`POST /work-orders`, `GET /work-orders`, `GET /work-orders/:id`, `POST /work-orders/:id/assign`, `POST /work-orders/:id/cancel`) with `@Roles` and Zod `StandardSchemaValidationPipe`; wire `WorkOrdersModule` in `AppModule` -- Exposes REST contract.
+- [x] `apps/api/src/modules/work-orders/**/*.spec.ts` & `apps/api/test/work-orders.e2e-spec.ts` -- Unit-test pure domain rules, 24x7 `SlaClockPort`, and all use cases (covering every matrix row + rollback event non-emission); add Supertest e2e covering auth/RBAC, `ASSET_RETIRED`, scoping, assign/reassign, cancel guards, and after-commit event spy -- Proves `OKR-2`, `OKR-3`, and high-risk rollback check.
+- [x] `apps/web/package.json` & `apps/web/src/components/ui/{dialog,textarea,skeleton,card}.tsx` -- Install `@tanstack/react-table` and add missing shadcn/ui primitives matching `@base-ui/react` v1 -- Required by `E02-REQ-05` and UX contract dialogs.
+- [x] `apps/web/src/app/api/work-orders/**` -- Add BFF route handlers: `route.ts` (`GET`, `POST`), `[id]/route.ts` (`GET`), `[id]/assign/route.ts` (`POST`), `[id]/cancel/route.ts` (`POST`) using `proxyToApi` -- Preserves cookie-only auth (`INV-3`).
+- [x] `apps/web/src/components/work-orders/` -- Add shared status/priority/SLA badge helpers (using Graphite & Signal Teal tokens), `WorkOrdersQueue` (mobile `< 768px` stacked `work-order-card` + desktop `>= 768px` TanStack Table with search/status/priority filters, skeletons, empty states, error retry), `NewWorkOrderForm` (cascading `Site -> Building -> Floor -> Room` picker, asset dropdown with `RETIRED` disabled, category select, `ASSET_RETIRED` highlight), and `WorkOrderDetail` (header, metadata, SLA badge, immutable history timeline, single-overlay *Triage & Assign* and *Cancel* dialogs) -- Delivers `E02-REQ-05`, `E02-REQ-05a`, `E02-REQ-06`, `E02-REQ-07`.
+- [x] `apps/web/src/app/(app)/work-orders/{page,new/page,[id]/page}.tsx` -- Wire Server Components with `export const instant = false;` and `getSessionUser`; gate `/work-orders/new` against `TECHNICIAN` with `ForbiddenNotice` -- Matches existing `(app)` route conventions.
 
 **Acceptance Criteria:**
 - E02-REQ-01: WHEN `depcruise` and domain unit tests run, the system shall report `0` illegal imports and compute 24x7 SLA due dates through `Clock` and `SlaClockPort`.
@@ -117,6 +118,16 @@ context:
 - E02-REQ-07: WHEN a `REQUESTER` cancels their own `NEW` order or a `MANAGER`/`ADMIN` cancels a non-terminal order with a trimmed reason, the system shall transition it to `CANCELLED` without deleting the row.
 - E02-REQ-07a: WHEN a cancellation omits a trimmed reason or targets a terminal order, the system shall reject it with `400` or `409`.
 - E02-REQ-12: WHEN a create, assign, reassign, or cancel transaction commits, the system shall emit the matching domain event; when the transaction rolls back, zero events shall be emitted.
+
+## Review Triage Log
+
+### Pass 1 (`quick`) — verdicts: 0 high / 2 medium / 0 low / 1 false / 0 maybe-false
+
+| Finding | Verdict | Route | Evidence |
+| --- | --- | --- | --- |
+| `cancel-work-order.use-case.ts` checks `expectedVersion` before authorization (`409` vs `403`) | medium | patch | Verified at lines 34–42: stale `expectedVersion` throws `409 VersionConflictError` before `workOrder.cancel()` checks `403`, leaking version state (inconsistent with `AssignWorkOrderUseCase` and `E02-REQ-07`/`E02-REQ-04a`). |
+| `work-order-detail.tsx` *Reassign* dialog keeps inactive assignee ID enabled | medium | patch | Verified at lines 260–265, 516–528, 541–544: `assignTechnicianId` initializes to `order.assignee?.id ?? ''` while `<select>` lists only active technicians, leaving submit enabled on placeholder for deactivated assignees (`400 INVALID_ASSIGNEE`). |
+| `work-orders-queue.tsx` & `work-order-detail.tsx` `useState(() => Date.now())` SSR hydration mismatch | false | rejected | Both components run `useQuery` without `initialData`; initial SSR renders loading skeletons only, and `SlaPill` is not rendered until after client fetch resolves, so no SSR/hydration markup mismatch occurs. |
 
 ## Design Notes
 

@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Work order creation, role-scoped queue, and triage/assignment (Epic 2, Story 2.1):**
+  - Zod contracts in `packages/contracts/src/work-orders.ts` for create, list query, paginated response, detail with status history, assign, cancel, assignable technicians, and domain event payload shapes.
+  - Pure-domain `WorkOrder` aggregate (`apps/api/src/modules/work-orders/domain/`) enforcing role-based create/view/assign/reassign/cancel rules, retired-asset guard (`ASSET_RETIRED`), trimmed cancellation reason, and terminal-state immutability (`INV-1`, `INV-5`).
+  - `SlaClockPort` seam with `FallbackSlaClockAdapter` (24x7 `ALWAYS_ON` durations per `CRITICAL`/`HIGH`/`MEDIUM`/`LOW` priority) wired via NestJS DI (`AD-12`).
+  - Transactional `PrismaWorkOrderRepository` with atomic optimistic locking (`updateMany` + `VERSION_CONFLICT`), `WorkOrderStatusHistory` persistence in the same transaction (`INV-8`), and after-commit `@nestjs/event-emitter` domain event publishing (`work-order.created`, `work-order.assigned`, `work-order.status-changed`).
+  - REST endpoints (`POST /work-orders`, `GET /work-orders`, `GET /work-orders/technicians`, `GET /work-orders/:id`, `POST /work-orders/:id/assign`, `POST /work-orders/:id/cancel`) and Next.js BFF proxy routes (`/api/work-orders/**`).
+  - Unit tests covering domain rules, `FallbackSlaClockAdapter`, all use cases, and rollback event non-emission (`work-order.aggregate.spec.ts`, `fallback-sla-clock.adapter.spec.ts`, `work-orders.use-cases.spec.ts`), plus Supertest e2e test suite (`apps/api/test/work-orders.e2e-spec.ts`).
+  - Responsive `/work-orders` queue (mobile stacked cards `< 768px` and desktop TanStack Table `>= 768px` with search/status/priority filters, skeletons, role-specific empty states, and error retry), `/work-orders/new` cascading location & asset form (disabled `RETIRED` assets, `TECHNICIAN` `403` notice), and `/work-orders/[id]` detail page with SLA badge, immutable status history timeline, and single-overlay *Triage & Assign* and *Cancel* dialogs.
 - **Facility location tree & asset registry (Epic 1, Story 1.2):**
   - Zod contracts in `packages/contracts` for locations, nested tree nodes, assets (with `locationId`, `status`, and `search` filters), asset types, and categories.
   - Clean Architecture `locations` module in `apps/api`: strict 4-level `SITE -> BUILDING -> FLOOR -> ROOM` nesting, normalized unique location `code` checks, delete guard returning `409 Conflict` when child locations, assets, or work orders exist, and `GET /locations/tree`.

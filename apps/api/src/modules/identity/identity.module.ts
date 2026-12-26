@@ -59,5 +59,6 @@ import { UsersController } from './presentation/users.controller';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
+  exports: [UserRepository],
 })
 export class IdentityModule {}
