@@ -5,14 +5,14 @@ import type {
   WorkOrderSummaryDto,
 } from '@maintainly/contracts';
 import { Priority, Role, WorkOrderStatus } from '@maintainly/contracts/enums';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender } from '@tanstack/react-table';
 import {
   getCoreRowModel,
   useLegacyTable,
   type LegacyColumnDef,
 } from '@tanstack/react-table/legacy';
-import { AlertCircle, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Play, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -74,12 +74,54 @@ function emptyCopy(role: Role, hasFilters: boolean): { title: string; body: stri
 }
 
 export function WorkOrdersQueue({ role }: WorkOrdersQueueProps) {
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<string>('');
   const [priority, setPriority] = useState<string>('');
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [nowMs] = useState(() => Date.now());
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [startingIds, setStartingIds] = useState<Set<string>>(() => new Set());
+
+  const startMutation = useMutation({
+    mutationFn: async (wo: WorkOrderSummaryDto) => {
+      setActionError(null);
+      setStartingIds((prev) => {
+        const next = new Set(prev);
+        next.add(wo.id);
+        return next;
+      });
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(wo.id)}/start`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ expectedVersion: wo.version }),
+        },
+      );
+      const body = (await res.json().catch(() => null)) as
+        | { message?: string }
+        | null;
+      if (!res.ok) {
+        throw new Error(body?.message ?? 'Could not start work order.');
+      }
+      return body;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['work-orders'] });
+    },
+    onError: (err: Error) => {
+      setActionError(err.message);
+    },
+    onSettled: (_data, _error, wo) => {
+      setStartingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(wo.id);
+        return next;
+      });
+    },
+  });
 
   const canCreate = role !== Role.TECHNICIAN;
   const hasFilters = Boolean(search.trim() || status || priority);
@@ -268,6 +310,27 @@ export function WorkOrdersQueue({ role }: WorkOrdersQueueProps) {
         </div>
       </div>
 
+      {/* Action error state */}
+      {actionError && (
+        <Alert
+          variant="destructive"
+          className="bg-sla-breach-bg border-sla-breach-border text-sla-breach-text"
+        >
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>{actionError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setActionError(null)}
+            >
+              Dismiss
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Error state */}
       {isError && (
         <Alert variant="destructive" className="bg-sla-breach-bg border-sla-breach-border text-sla-breach-text">
@@ -389,12 +452,26 @@ export function WorkOrdersQueue({ role }: WorkOrdersQueueProps) {
                   )}
                 </div>
 
-                <Link
-                  href={`/work-orders/${wo.id}`}
-                  className="inline-flex h-11 w-full items-center justify-center rounded-md bg-surface-muted px-4 text-sm font-medium text-text-primary hover:bg-border-default transition-colors"
-                >
-                  Open Details
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                  {role === Role.TECHNICIAN &&
+                    wo.status === WorkOrderStatus.ASSIGNED && (
+                      <Button
+                        type="button"
+                        disabled={startingIds.has(wo.id)}
+                        onClick={() => startMutation.mutate(wo)}
+                        className="h-11 flex-1 bg-primary text-primary-foreground hover:bg-primary-hover"
+                      >
+                        <Play className="h-4 w-4" />
+                        {startingIds.has(wo.id) ? 'Starting…' : 'Start Work'}
+                      </Button>
+                    )}
+                  <Link
+                    href={`/work-orders/${wo.id}`}
+                    className="inline-flex h-11 flex-1 items-center justify-center rounded-md bg-surface-muted px-4 text-sm font-medium text-text-primary hover:bg-border-default transition-colors"
+                  >
+                    Open Details
+                  </Link>
+                </div>
               </article>
             ))}
           </div>

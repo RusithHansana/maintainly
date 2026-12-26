@@ -52,6 +52,59 @@ export const cancelWorkOrderRequestSchema = z.object({
 });
 export type CancelWorkOrderRequest = z.infer<typeof cancelWorkOrderRequestSchema>;
 
+export const startWorkOrderRequestSchema = z.object({
+  expectedVersion: z.number().int().min(0),
+});
+export type StartWorkOrderRequest = z.infer<typeof startWorkOrderRequestSchema>;
+
+export const holdWorkOrderRequestSchema = z.object({
+  reason: z.string().trim().min(1, 'Hold reason is required.').max(1000),
+  expectedVersion: z.number().int().min(0),
+});
+export type HoldWorkOrderRequest = z.infer<typeof holdWorkOrderRequestSchema>;
+
+export const resumeWorkOrderRequestSchema = z.object({
+  expectedVersion: z.number().int().min(0),
+});
+export type ResumeWorkOrderRequest = z.infer<typeof resumeWorkOrderRequestSchema>;
+
+export const completeWorkOrderRequestSchema = z.object({
+  completionNotes: z.string().trim().max(4000).optional(),
+  expectedVersion: z.number().int().min(0),
+});
+export type CompleteWorkOrderRequest = z.infer<
+  typeof completeWorkOrderRequestSchema
+>;
+
+export const verifyWorkOrderRequestSchema = z.object({
+  expectedVersion: z.number().int().min(0),
+});
+export type VerifyWorkOrderRequest = z.infer<typeof verifyWorkOrderRequestSchema>;
+
+export const rejectWorkOrderRequestSchema = z.object({
+  reason: z.string().trim().min(1, 'Rejection reason is required.').max(1000),
+  expectedVersion: z.number().int().min(0),
+});
+export type RejectWorkOrderRequest = z.infer<typeof rejectWorkOrderRequestSchema>;
+
+export const checklistItemSchema = z.object({
+  id: z.uuid(),
+  position: z.number().int(),
+  label: z.string(),
+  required: z.boolean(),
+  done: z.boolean(),
+  doneAt: z.string().nullable(),
+  doneById: z.uuid().nullable(),
+});
+export type ChecklistItemDto = z.infer<typeof checklistItemSchema>;
+
+export const toggleChecklistItemRequestSchema = z.object({
+  done: z.boolean(),
+});
+export type ToggleChecklistItemRequest = z.infer<
+  typeof toggleChecklistItemRequestSchema
+>;
+
 export const workOrderActorRefSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -132,6 +185,7 @@ export const workOrderDetailSchema = workOrderSummarySchema.extend({
   description: z.string(),
   holdReason: z.string().nullable(),
   completionNotes: z.string().nullable(),
+  checklist: z.array(checklistItemSchema),
   history: z.array(workOrderStatusHistoryEntrySchema),
 });
 export type WorkOrderDetailDto = z.infer<typeof workOrderDetailSchema>;

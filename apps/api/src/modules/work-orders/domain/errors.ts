@@ -43,3 +43,17 @@ export class WorkOrderValidationError extends ValidationError {
     super(message, code);
   }
 }
+
+export class ChecklistIncompleteError extends ConflictError {
+  constructor(
+    message = 'Complete all required checklist items before marking this work order complete.',
+  ) {
+    super(message, 'CHECKLIST_INCOMPLETE');
+  }
+}
+
+export class ChecklistItemNotFoundError extends NotFoundError {
+  constructor(itemId: string) {
+    super(`Checklist item ${itemId} not found.`, 'CHECKLIST_ITEM_NOT_FOUND');
+  }
+}

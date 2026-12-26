@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Field execution lifecycle, checklist gate, and optimistic concurrency (Epic 2, Story 2.2):**
+  - Extended `packages/contracts/src/work-orders.ts` with `checklistItemSchema`, `toggleChecklistItemRequestSchema`, transition request schemas (`start`, `hold`, `resume`, `complete` with optional `completionNotes`, `verify`, `reject`), and `checklist` on `workOrderDetailSchema`.
+  - Extended the pure-domain `WorkOrder` aggregate with `ChecklistItemSnapshot`, `ChecklistIncompleteError`, `ChecklistItemNotFoundError`, and `start`, `hold`, `resume`, `assertCanToggleChecklistItem`, `complete`, `verify`, and `reject` methods enforcing role and state checks before version checks.
+  - Updated `PrismaWorkOrderRepository` to hydrate/map ordered `checklist` items, persist hold/completion/SLA fields atomically with `WorkOrderStatusHistory`, and update checklist items without bumping `WorkOrder.version`.
+  - Added 7 REST endpoints (`POST /work-orders/:id/{start,hold,resume,complete,verify,reject}`, `PATCH /work-orders/:id/checklist/:itemId`), matching NestJS use cases using `Clock` and `SlaClockPort` hooks with after-commit `work-order.status-changed` events, and Next.js BFF proxy routes.
+  - Added interactive Checklist card (44px native checkbox rows with scroll-to-checklist on `CHECKLIST_INCOMPLETE`), optional `completionNotes` draft + *Complete*, *Start Work* (on `/work-orders/[id]` and mobile `/work-orders` cards), *Put On Hold* / *Reject* dialogs, *Resume Work*, *Verify & Close*, and inline `409 VERSION_CONFLICT` reload banner preserving unsaved drafts.
+  - Added unit tests and e2e full-lifecycle + `Promise.all` concurrent `expectedVersion` race test.
 - **Work order creation, role-scoped queue, and triage/assignment (Epic 2, Story 2.1):**
   - Zod contracts in `packages/contracts/src/work-orders.ts` for create, list query, paginated response, detail with status history, assign, cancel, assignable technicians, and domain event payload shapes.
   - Pure-domain `WorkOrder` aggregate (`apps/api/src/modules/work-orders/domain/`) enforcing role-based create/view/assign/reassign/cancel rules, retired-asset guard (`ASSET_RETIRED`), trimmed cancellation reason, and terminal-state immutability (`INV-1`, `INV-5`).

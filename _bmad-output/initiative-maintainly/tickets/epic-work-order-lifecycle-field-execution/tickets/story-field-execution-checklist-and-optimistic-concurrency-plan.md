@@ -3,14 +3,15 @@ title: 'Field execution lifecycle, checklist gate, and optimistic concurrency'
 type: feature
 ticket: '2'
 created: '2026-12-26'
-status: draft
+status: built
 baseline_revision: 'c005260c04da12f9fd6b8e3596f82a336e05f543'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: 'quick'
+review_source: 'pinned'
+lenses_ran:
+  - quick
 review_loop_iteration: 0
 context:
   - _bmad-output/ux-system-maintainly/DESIGN.md
@@ -81,14 +82,14 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `packages/contracts/src/work-orders.ts` -- Add checklist item DTO, execution transition request schemas (with `expectedVersion`, trimmed required reasons for `hold`/`reject`, optional `completionNotes`), and add `checklist` to `workOrderDetailSchema` -- Keeps API and web contracts synchronized.
-- [ ] `apps/api/src/modules/work-orders/domain/errors.ts` & `work-order.aggregate.ts` -- Add `ChecklistIncompleteError`, `ChecklistItemNotFoundError`, `ChecklistItemSnapshot`, and pure `start`/`hold`/`resume`/`assertCanToggleChecklistItem`/`complete`/`verify`/`reject` methods -- Enforces `INV-1`, `INV-2`, `INV-6`, `E02-REQ-08`–`E02-REQ-10a`.
-- [ ] `apps/api/src/modules/work-orders/application/work-order.repository.ts` & `infrastructure/prisma-work-order.repository.ts` -- Hydrate/map `checklist`, extend `updateWithHistory` to persist hold/completion/SLA fields, and add `updateChecklistItem` -- Persists lifecycle state atomically with `WorkOrderStatusHistory` (`INV-8`).
-- [ ] `apps/api/src/modules/work-orders/application/use-cases/*.use-case.ts` -- Implement `StartWorkOrderUseCase`, `HoldWorkOrderUseCase`, `ResumeWorkOrderUseCase`, `ToggleChecklistItemUseCase`, `CompleteWorkOrderUseCase`, `VerifyWorkOrderUseCase`, `RejectWorkOrderUseCase` using `Clock`, `SlaClockPort`, and after-commit `WorkOrderEventPublisher` -- Delivers `E02-REQ-08`–`E02-REQ-12`.
-- [ ] `apps/api/src/modules/work-orders/presentation/work-orders.controller.ts` & `work-orders.module.ts` -- Expose the 7 new endpoints with `@Roles` and Zod validation and register the 7 use cases -- Wires REST contract.
-- [ ] `apps/api/src/modules/work-orders/domain/work-order.aggregate.spec.ts`, `application/use-cases/work-orders.use-cases.spec.ts` & `apps/api/test/work-orders.e2e-spec.ts` -- Unit-test all matrix rows (including guard precedence, `CHECKLIST_INCOMPLETE`, rollback event non-emission) and add e2e full-lifecycle + `Promise.all` concurrent `expectedVersion` race test -- Verifies `OKR-2`, `OKR-3`, and the story's high-risk concurrency check.
-- [ ] `apps/web/src/app/api/work-orders/[id]/**` -- Add BFF proxy route handlers for `start`, `hold`, `resume`, `complete`, `verify`, `reject` (`POST`), and `checklist/[itemId]` (`PATCH`) using `proxyToApi` -- Preserves cookie-only auth (`INV-3`).
-- [ ] `apps/web/src/components/work-orders/work-order-detail.tsx` & `work-orders-queue.tsx` -- Add role-gated execution actions, `'hold' | 'reject'` dialogs, interactive Checklist card (44px native checkboxes + scroll-to-checklist on `CHECKLIST_INCOMPLETE`), optional `completionNotes` draft + *Complete* action, inline `VERSION_CONFLICT` reload banner preserving unsaved drafts, and one-tap *Start Work* on mobile cards -- Delivers Story 2.2 UX flows.
+- [x] `packages/contracts/src/work-orders.ts` -- Add checklist item DTO, execution transition request schemas (with `expectedVersion`, trimmed required reasons for `hold`/`reject`, optional `completionNotes`), and add `checklist` to `workOrderDetailSchema` -- Keeps API and web contracts synchronized.
+- [x] `apps/api/src/modules/work-orders/domain/errors.ts` & `work-order.aggregate.ts` -- Add `ChecklistIncompleteError`, `ChecklistItemNotFoundError`, `ChecklistItemSnapshot`, and pure `start`/`hold`/`resume`/`assertCanToggleChecklistItem`/`complete`/`verify`/`reject` methods -- Enforces `INV-1`, `INV-2`, `INV-6`, `E02-REQ-08`–`E02-REQ-10a`.
+- [x] `apps/api/src/modules/work-orders/application/work-order.repository.ts` & `infrastructure/prisma-work-order.repository.ts` -- Hydrate/map `checklist`, extend `updateWithHistory` to persist hold/completion/SLA fields, and add `updateChecklistItem` -- Persists lifecycle state atomically with `WorkOrderStatusHistory` (`INV-8`).
+- [x] `apps/api/src/modules/work-orders/application/use-cases/*.use-case.ts` -- Implement `StartWorkOrderUseCase`, `HoldWorkOrderUseCase`, `ResumeWorkOrderUseCase`, `ToggleChecklistItemUseCase`, `CompleteWorkOrderUseCase`, `VerifyWorkOrderUseCase`, `RejectWorkOrderUseCase` using `Clock`, `SlaClockPort`, and after-commit `WorkOrderEventPublisher` -- Delivers `E02-REQ-08`–`E02-REQ-12`.
+- [x] `apps/api/src/modules/work-orders/presentation/work-orders.controller.ts` & `work-orders.module.ts` -- Expose the 7 new endpoints with `@Roles` and Zod validation and register the 7 use cases -- Wires REST contract.
+- [x] `apps/api/src/modules/work-orders/domain/work-order.aggregate.spec.ts`, `application/use-cases/work-orders.use-cases.spec.ts` & `apps/api/test/work-orders.e2e-spec.ts` -- Unit-test all matrix rows (including guard precedence, `CHECKLIST_INCOMPLETE`, rollback event non-emission) and add e2e full-lifecycle + `Promise.all` concurrent `expectedVersion` race test -- Verifies `OKR-2`, `OKR-3`, and the story's high-risk concurrency check.
+- [x] `apps/web/src/app/api/work-orders/[id]/**` -- Add BFF proxy route handlers for `start`, `hold`, `resume`, `complete`, `verify`, `reject` (`POST`), and `checklist/[itemId]` (`PATCH`) using `proxyToApi` -- Preserves cookie-only auth (`INV-3`).
+- [x] `apps/web/src/components/work-orders/work-order-detail.tsx` & `work-orders-queue.tsx` -- Add role-gated execution actions, `'hold' | 'reject'` dialogs, interactive Checklist card (44px native checkboxes + scroll-to-checklist on `CHECKLIST_INCOMPLETE`), optional `completionNotes` draft + *Complete* action, inline `VERSION_CONFLICT` reload banner preserving unsaved drafts, and one-tap *Start Work* on mobile cards -- Delivers Story 2.2 UX flows.
 
 **Acceptance Criteria:**
 - E02-REQ-08: WHEN an assigned `TECHNICIAN` taps *Start Work* on `/work-orders` mobile card or `/work-orders/[id]` (no confirmation dialog), the system shall transition `ASSIGNED -> IN_PROGRESS`, set initial `respondedAt`, and increment `version`.
@@ -104,9 +105,22 @@ context:
 
 ## Implementation Notes
 
+- Reused existing `SlaClockPort` and `FallbackSlaClockAdapter` lifecycle hooks (`onStarted`, `onHeld`, `onResumed`, `onCompleted`, `onRejected`).
+- Extended `PrismaWorkOrderRepository` to hydrate ordered `checklist` rows, persist optional hold/completion/SLA fields via `Prisma.WorkOrderUncheckedUpdateManyInput`, and update checklist items without bumping `WorkOrder.version`.
+- Kept `completionNotes` optional on both API and UI per epic decision.
+- `pnpm --filter @maintainly/api test:e2e` failed due to a pre-existing Jest/Prisma 7 `.js` extension resolution issue in `apps/api/test/jest-e2e.json` (`Cannot find module './internal/class.js' from '../src/generated/prisma/client.ts'`).
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+### Pass 1 (`quick`) — verdicts: 1 high / 2 medium / 0 low / 0 false / 0 maybe-false
+
+| Finding | Verdict | Route | Evidence |
+| --- | --- | --- | --- |
+| `work-order-detail.tsx` `assignMutation` double-reads `res.json()` before `readApiError()` | high | patch | Verified at lines 188–196: `res.json()` consumed the response body before `readApiError(res, ...)` tried to read it again, swallowing `TypeError` and breaking `409 VERSION_CONFLICT` detection on assign. Removed the premature `res.json()` so `readApiError` runs on non-OK responses. |
+| `work-orders.e2e-spec.ts` concurrent race comment & `VERSION_CONFLICT`-only assertion | medium | patch | Verified at lines 490–508: both `Promise.all` calls hit `/verify`, and if the winner commits before the loser runs `findById`, guard precedence (`E02-REQ-10a`) returns `INVALID_TRANSITION` instead of `VERSION_CONFLICT`. Updated comment and assertion to accept `['VERSION_CONFLICT', 'INVALID_TRANSITION']`. |
+| `work-orders-queue.tsx` `startingId` & `work-order-detail.tsx` `togglingItemId` scalar tracking | medium | patch | Verified scalar `string | null` allowed concurrent clicks to clobber disabled state. Switched both to functional `Set<string>` state (`startingIds` / `togglingItemIds`). |
 
 ## Design Notes
 

@@ -2,6 +2,7 @@
 
 import type {
   AssignableTechnicianDto,
+  ChecklistItemDto,
   WorkOrderDetailDto,
 } from '@maintainly/contracts';
 import { Priority, Role, WorkOrderStatus } from '@maintainly/contracts/enums';
@@ -10,13 +11,18 @@ import {
   AlertCircle,
   ArrowLeft,
   Ban,
+  CheckCircle2,
   Clock,
   MapPin,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
   UserCheck,
   Wrench,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ForbiddenNotice } from '@/components/shell/forbidden-notice';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -46,7 +52,22 @@ interface WorkOrderDetailProps {
   role: Role;
 }
 
-type ActiveDialog = 'assign' | 'cancel' | null;
+type ActiveDialog = 'assign' | 'cancel' | 'hold' | 'reject' | null;
+
+type ApiError = Error & { status?: number; code?: string };
+
+async function readApiError(
+  res: Response,
+  fallbackMessage: string,
+): Promise<ApiError> {
+  const body = (await res.json().catch(() => null)) as
+    | { message?: string; code?: string }
+    | null;
+  const err = new Error(body?.message ?? fallbackMessage) as ApiError;
+  err.status = res.status;
+  err.code = body?.code;
+  return err;
+}
 
 const PRIORITIES = Object.values(Priority);
 
@@ -85,6 +106,24 @@ export function WorkOrderDetail({
   // Cancel dialog state
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
+
+  // Hold dialog state
+  const [holdReason, setHoldReason] = useState('');
+  const [holdError, setHoldError] = useState<string | null>(null);
+
+  // Reject dialog state
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectError, setRejectError] = useState<string | null>(null);
+
+  // Execution & draft state (preserved across 409 VERSION_CONFLICT reloads)
+  const [completionNotesDraft, setCompletionNotesDraft] = useState('');
+  const [versionConflict, setVersionConflict] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [checklistError, setChecklistError] = useState<string | null>(null);
+  const [togglingItemIds, setTogglingItemIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const checklistCardRef = useRef<HTMLDivElement | null>(null);
 
   const queryKey = ['work-order', workOrderId];
 
@@ -148,23 +187,27 @@ export function WorkOrderDetail({
           }),
         },
       );
-      const body = (await res.json().catch(() => null)) as
-        | (WorkOrderDetailDto & { message?: string; code?: string })
-        | null;
       if (!res.ok) {
-        throw new Error(
-          body?.message ?? 'Could not assign work order. Try again.',
+        throw await readApiError(
+          res,
+          'Could not assign work order. Try again.',
         );
       }
-      return body as WorkOrderDetailDto;
+      return (await res.json()) as WorkOrderDetailDto;
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKey, updated);
       void queryClient.invalidateQueries({ queryKey: ['work-orders'] });
       setActiveDialog(null);
       setAssignError(null);
+      setVersionConflict(false);
     },
-    onError: (err: Error) => {
+    onError: (err: ApiError) => {
+      if (err.status === 409 && err.code === 'VERSION_CONFLICT') {
+        setVersionConflict(true);
+        setActiveDialog(null);
+        return;
+      }
       setAssignError(err.message);
     },
   });
@@ -187,9 +230,12 @@ export function WorkOrderDetail({
         | (WorkOrderDetailDto & { message?: string; code?: string })
         | null;
       if (!res.ok) {
-        throw new Error(
+        const err = new Error(
           body?.message ?? 'Could not cancel work order. Try again.',
-        );
+        ) as ApiError;
+        err.status = res.status;
+        err.code = body?.code;
+        throw err;
       }
       return body as WorkOrderDetailDto;
     },
@@ -199,9 +245,243 @@ export function WorkOrderDetail({
       setActiveDialog(null);
       setCancelReason('');
       setCancelError(null);
+      setVersionConflict(false);
     },
-    onError: (err: Error) => {
+    onError: (err: ApiError) => {
+      if (err.status === 409 && err.code === 'VERSION_CONFLICT') {
+        setVersionConflict(true);
+        setActiveDialog(null);
+        return;
+      }
       setCancelError(err.message);
+    },
+  });
+
+  const handleTransitionSuccess = (updated: WorkOrderDetailDto) => {
+    queryClient.setQueryData(queryKey, updated);
+    void queryClient.invalidateQueries({ queryKey: ['work-orders'] });
+    setActionError(null);
+    setVersionConflict(false);
+  };
+
+  const handleTransitionError = (err: ApiError) => {
+    if (err.status === 409 && err.code === 'VERSION_CONFLICT') {
+      setVersionConflict(true);
+      setActionError(null);
+      setActiveDialog(null);
+      return;
+    }
+    if (err.status === 409 && err.code === 'CHECKLIST_INCOMPLETE') {
+      setChecklistError(err.message);
+      setActionError(null);
+      checklistCardRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+      return;
+    }
+    setActionError(err.message);
+  };
+
+  const startMutation = useMutation({
+    mutationFn: async () => {
+      if (!order) throw new Error('Work order not loaded.');
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/start`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ expectedVersion: order.version }),
+        },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Could not start work order.');
+      }
+      return (await res.json()) as WorkOrderDetailDto;
+    },
+    onSuccess: handleTransitionSuccess,
+    onError: handleTransitionError,
+  });
+
+  const holdMutation = useMutation({
+    mutationFn: async () => {
+      if (!order) throw new Error('Work order not loaded.');
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/hold`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            reason: holdReason.trim(),
+            expectedVersion: order.version,
+          }),
+        },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Could not put work order on hold.');
+      }
+      return (await res.json()) as WorkOrderDetailDto;
+    },
+    onSuccess: (updated) => {
+      handleTransitionSuccess(updated);
+      setActiveDialog(null);
+      setHoldReason('');
+      setHoldError(null);
+    },
+    onError: (err: ApiError) => {
+      if (err.status === 409 && err.code === 'VERSION_CONFLICT') {
+        setVersionConflict(true);
+        setActiveDialog(null);
+        return;
+      }
+      setHoldError(err.message);
+    },
+  });
+
+  const resumeMutation = useMutation({
+    mutationFn: async () => {
+      if (!order) throw new Error('Work order not loaded.');
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/resume`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ expectedVersion: order.version }),
+        },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Could not resume work order.');
+      }
+      return (await res.json()) as WorkOrderDetailDto;
+    },
+    onSuccess: handleTransitionSuccess,
+    onError: handleTransitionError,
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: async () => {
+      if (!order) throw new Error('Work order not loaded.');
+      const trimmed = completionNotesDraft.trim();
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/complete`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            ...(trimmed ? { completionNotes: trimmed } : {}),
+            expectedVersion: order.version,
+          }),
+        },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Could not complete work order.');
+      }
+      return (await res.json()) as WorkOrderDetailDto;
+    },
+    onSuccess: (updated) => {
+      handleTransitionSuccess(updated);
+      setChecklistError(null);
+      setCompletionNotesDraft('');
+    },
+    onError: handleTransitionError,
+  });
+
+  const verifyMutation = useMutation({
+    mutationFn: async () => {
+      if (!order) throw new Error('Work order not loaded.');
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/verify`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ expectedVersion: order.version }),
+        },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Could not verify work order.');
+      }
+      return (await res.json()) as WorkOrderDetailDto;
+    },
+    onSuccess: handleTransitionSuccess,
+    onError: handleTransitionError,
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: async () => {
+      if (!order) throw new Error('Work order not loaded.');
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/reject`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            reason: rejectReason.trim(),
+            expectedVersion: order.version,
+          }),
+        },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Could not reject work order.');
+      }
+      return (await res.json()) as WorkOrderDetailDto;
+    },
+    onSuccess: (updated) => {
+      handleTransitionSuccess(updated);
+      setActiveDialog(null);
+      setRejectReason('');
+      setRejectError(null);
+    },
+    onError: (err: ApiError) => {
+      if (err.status === 409 && err.code === 'VERSION_CONFLICT') {
+        setVersionConflict(true);
+        setActiveDialog(null);
+        return;
+      }
+      setRejectError(err.message);
+    },
+  });
+
+  const toggleChecklistMutation = useMutation({
+    mutationFn: async (params: { itemId: string; done: boolean }) => {
+      setChecklistError(null);
+      setTogglingItemIds((prev) => {
+        const next = new Set(prev);
+        next.add(params.itemId);
+        return next;
+      });
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/checklist/${encodeURIComponent(params.itemId)}`,
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ done: params.done }),
+        },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Could not update checklist item.');
+      }
+      return (await res.json()) as ChecklistItemDto;
+    },
+    onSuccess: (updatedItem) => {
+      queryClient.setQueryData<WorkOrderDetailDto>(queryKey, (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          checklist: prev.checklist.map((item) =>
+            item.id === updatedItem.id ? updatedItem : item,
+          ),
+        };
+      });
+    },
+    onError: (err: ApiError) => {
+      setChecklistError(err.message);
+    },
+    onSettled: (_data, _error, variables) => {
+      setTogglingItemIds((prev) => {
+        const next = new Set(prev);
+        next.delete(variables.itemId);
+        return next;
+      });
     },
   });
 
@@ -251,15 +531,39 @@ export function WorkOrderDetail({
   if (!order) return null;
 
   const terminal = isTerminal(order.status);
+  const isAssignedTech =
+    role === Role.TECHNICIAN && order.assignee?.id === userId;
+  const canExecuteTechOrManager = canManage || isAssignedTech;
+
   const canAssign =
     canManage && !terminal && order.status !== WorkOrderStatus.COMPLETED;
   const isReassign = order.status !== WorkOrderStatus.NEW;
+  const canStart = isAssignedTech && order.status === WorkOrderStatus.ASSIGNED;
+  const canHold =
+    canExecuteTechOrManager && order.status === WorkOrderStatus.IN_PROGRESS;
+  const canResume =
+    canExecuteTechOrManager && order.status === WorkOrderStatus.ON_HOLD;
+  const canComplete =
+    isAssignedTech && order.status === WorkOrderStatus.IN_PROGRESS;
+  const canVerify = canManage && order.status === WorkOrderStatus.COMPLETED;
+  const canReject = canManage && order.status === WorkOrderStatus.COMPLETED;
+  const canToggleChecklist =
+    canExecuteTechOrManager && order.status === WorkOrderStatus.IN_PROGRESS;
   const canCancel =
     !terminal &&
     (canManage ||
       (role === Role.REQUESTER &&
         order.status === WorkOrderStatus.NEW &&
         order.requester?.id === userId));
+
+  const hasAnyAction =
+    canStart ||
+    canHold ||
+    canResume ||
+    canVerify ||
+    canReject ||
+    canAssign ||
+    canCancel;
 
   const openAssignDialog = () => {
     setAssignPriority(order.priority);
@@ -271,6 +575,24 @@ export function WorkOrderDetail({
   const openCancelDialog = () => {
     setCancelError(null);
     setActiveDialog('cancel');
+  };
+
+  const openHoldDialog = () => {
+    setHoldError(null);
+    setActiveDialog('hold');
+  };
+
+  const openRejectDialog = () => {
+    setRejectError(null);
+    setActiveDialog('reject');
+  };
+
+  const handleReloadLatest = async () => {
+    const result = await refetch();
+    if (!result.error) {
+      setVersionConflict(false);
+      setActionError(null);
+    }
   };
 
   return (
@@ -287,6 +609,43 @@ export function WorkOrderDetail({
           v{order.version}
         </span>
       </div>
+
+      {/* Inline 409 VERSION_CONFLICT reload banner preserving unsaved drafts */}
+      {versionConflict && (
+        <Alert
+          className="border-sla-risk-border bg-sla-risk-bg text-sla-risk-text"
+          data-testid="version-conflict-banner"
+        >
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              This work order was updated by someone else. Reload to get the
+              latest version. Your unsaved comment and completion note drafts
+              will be kept.
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleReloadLatest()}
+              className="h-9 border-sla-risk-border bg-surface-card text-sla-risk-text hover:bg-sla-risk-bg"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Reload latest
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {actionError && (
+        <Alert
+          variant="destructive"
+          className="bg-sla-breach-bg border-sla-breach-border text-sla-breach-text"
+        >
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{actionError}</AlertDescription>
+        </Alert>
+      )}
 
       {/* Header card */}
       <Card>
@@ -306,8 +665,69 @@ export function WorkOrderDetail({
             {order.title}
           </h1>
 
-          {(canAssign || canCancel) && (
+          {order.status === WorkOrderStatus.ON_HOLD && order.holdReason && (
+            <div className="rounded-md border border-hold-border bg-hold-bg px-3 py-2 text-xs text-hold-text">
+              <span className="font-semibold">On Hold:</span> {order.holdReason}
+            </div>
+          )}
+
+          {hasAnyAction && (
             <div className="flex flex-wrap gap-2 pt-1">
+              {canStart && (
+                <Button
+                  type="button"
+                  disabled={startMutation.isPending}
+                  onClick={() => startMutation.mutate()}
+                  className="h-11 bg-primary text-primary-foreground hover:bg-primary-hover"
+                >
+                  <Play className="h-4 w-4" />
+                  {startMutation.isPending ? 'Starting…' : 'Start Work'}
+                </Button>
+              )}
+              {canHold && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={openHoldDialog}
+                  className="h-11"
+                >
+                  <Pause className="h-4 w-4" />
+                  Put On Hold
+                </Button>
+              )}
+              {canResume && (
+                <Button
+                  type="button"
+                  disabled={resumeMutation.isPending}
+                  onClick={() => resumeMutation.mutate()}
+                  className="h-11 bg-primary text-primary-foreground hover:bg-primary-hover"
+                >
+                  <Play className="h-4 w-4" />
+                  {resumeMutation.isPending ? 'Resuming…' : 'Resume Work'}
+                </Button>
+              )}
+              {canVerify && (
+                <Button
+                  type="button"
+                  disabled={verifyMutation.isPending}
+                  onClick={() => verifyMutation.mutate()}
+                  className="h-11 bg-primary text-primary-foreground hover:bg-primary-hover"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {verifyMutation.isPending ? 'Verifying…' : 'Verify & Close'}
+                </Button>
+              )}
+              {canReject && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={openRejectDialog}
+                  className="h-11 border-sla-breach-border text-sla-breach-text hover:bg-sla-breach-bg"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Reject
+                </Button>
+              )}
               {canAssign && (
                 <Button
                   type="button"
@@ -347,6 +767,110 @@ export function WorkOrderDetail({
               </p>
             </CardContent>
           </Card>
+
+          {/* Checklist */}
+          <div ref={checklistCardRef}>
+            <Card data-testid="checklist-card">
+              <CardHeader>
+                <CardTitle>Checklist</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {checklistError && (
+                  <Alert
+                    variant="destructive"
+                    className="bg-sla-breach-bg border-sla-breach-border text-sla-breach-text"
+                  >
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{checklistError}</AlertDescription>
+                  </Alert>
+                )}
+
+                {order.checklist.length === 0 ? (
+                  <p className="text-sm text-text-muted">No checklist items.</p>
+                ) : (
+                  <ul className="divide-y divide-border-subtle">
+                    {order.checklist.map((item) => (
+                      <li key={item.id}>
+                        <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2 text-sm text-text-primary">
+                          <input
+                            type="checkbox"
+                            checked={item.done}
+                            disabled={
+                              !canToggleChecklist ||
+                              togglingItemIds.has(item.id)
+                            }
+                            onChange={(e) =>
+                              toggleChecklistMutation.mutate({
+                                itemId: item.id,
+                                done: e.target.checked,
+                              })
+                            }
+                            className="h-5 w-5 rounded border-border-default accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                          />
+                          <span
+                            className={
+                              item.done
+                                ? 'flex-1 text-text-muted line-through'
+                                : 'flex-1'
+                            }
+                          >
+                            {item.label}
+                          </span>
+                          {item.required && (
+                            <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+                              Required
+                            </span>
+                          )}
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Completion Notes & Action */}
+          {(canComplete || order.completionNotes) && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Completion</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {canComplete ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="completion-notes">
+                        Completion notes (optional)
+                      </Label>
+                      <Textarea
+                        id="completion-notes"
+                        value={completionNotesDraft}
+                        onChange={(e) =>
+                          setCompletionNotesDraft(e.target.value)
+                        }
+                        placeholder="Summarize the work performed, readings, or parts replaced..."
+                        rows={3}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      disabled={completeMutation.isPending}
+                      onClick={() => completeMutation.mutate()}
+                      className="h-11 bg-primary text-primary-foreground hover:bg-primary-hover"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      {completeMutation.isPending ? 'Completing…' : 'Complete'}
+                    </Button>
+                  </>
+                ) : (
+                  <p className="whitespace-pre-wrap text-sm text-text-primary leading-relaxed">
+                    {order.completionNotes}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Status History Timeline */}
           <Card>
@@ -618,6 +1142,136 @@ export function WorkOrderDetail({
               className="h-11 bg-sla-breach-text text-white hover:bg-red-800"
             >
               {cancelMutation.isPending ? 'Cancelling…' : 'Confirm Cancel'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Single-overlay Dialog: Put On Hold */}
+      <Dialog
+        open={activeDialog === 'hold'}
+        onOpenChange={(open) => {
+          if (!open) setActiveDialog(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Put On Hold</DialogTitle>
+            <DialogDescription>
+              Provide a reason for pausing{' '}
+              <span className="font-mono font-semibold text-text-primary">
+                {order.formattedNumber}
+              </span>
+              .
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-1">
+            {holdError && (
+              <Alert
+                variant="destructive"
+                className="bg-sla-breach-bg border-sla-breach-border text-sla-breach-text"
+              >
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{holdError}</AlertDescription>
+              </Alert>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="hold-reason">
+                Reason <span className="text-sla-breach-text">*</span>
+              </Label>
+              <Textarea
+                id="hold-reason"
+                value={holdReason}
+                onChange={(e) => setHoldReason(e.target.value)}
+                placeholder="Hold reason is required..."
+                rows={3}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => setActiveDialog(null)}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              disabled={!holdReason.trim() || holdMutation.isPending}
+              onClick={() => holdMutation.mutate()}
+              className="h-11 bg-primary text-primary-foreground hover:bg-primary-hover"
+            >
+              {holdMutation.isPending ? 'Saving…' : 'Put On Hold'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Single-overlay Dialog: Reject */}
+      <Dialog
+        open={activeDialog === 'reject'}
+        onOpenChange={(open) => {
+          if (!open) setActiveDialog(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reject Completed Work</DialogTitle>
+            <DialogDescription>
+              Returning{' '}
+              <span className="font-mono font-semibold text-text-primary">
+                {order.formattedNumber}
+              </span>{' '}
+              to In Progress requires a reason.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-1">
+            {rejectError && (
+              <Alert
+                variant="destructive"
+                className="bg-sla-breach-bg border-sla-breach-border text-sla-breach-text"
+              >
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{rejectError}</AlertDescription>
+              </Alert>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="reject-reason">
+                Reason <span className="text-sla-breach-text">*</span>
+              </Label>
+              <Textarea
+                id="reject-reason"
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Explain what needs to be redone..."
+                rows={3}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => setActiveDialog(null)}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              disabled={!rejectReason.trim() || rejectMutation.isPending}
+              onClick={() => rejectMutation.mutate()}
+              className="h-11 bg-sla-breach-text text-white hover:bg-red-800"
+            >
+              {rejectMutation.isPending ? 'Rejecting…' : 'Confirm Reject'}
             </Button>
           </DialogFooter>
         </DialogContent>

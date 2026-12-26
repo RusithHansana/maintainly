@@ -1,4 +1,5 @@
 import type {
+  ChecklistItemDto,
   PaginatedWorkOrdersResponseDto,
   WorkOrderDetailDto,
 } from '@maintainly/contracts';
@@ -32,9 +33,24 @@ export interface UpdateWorkOrderWithHistoryInput {
     status: WorkOrderStatus;
     priority: Priority;
     assigneeId: string | null;
+    holdReason?: string | null;
+    completionNotes?: string | null;
+    respondedAt?: Date | null;
+    resolvedAt?: Date | null;
+    holdStartedAt?: Date | null;
+    pausedWorkingMinutes?: number;
+    resolutionDueAt?: Date;
     updatedAt: Date;
   };
   historyEntry?: StatusHistoryWriteEntry;
+}
+
+export interface UpdateChecklistItemInput {
+  workOrderId: string;
+  itemId: string;
+  done: boolean;
+  doneAt: Date | null;
+  doneById: string | null;
 }
 
 export abstract class WorkOrderRepository {
@@ -48,4 +64,7 @@ export abstract class WorkOrderRepository {
   abstract updateWithHistory(
     input: UpdateWorkOrderWithHistoryInput,
   ): Promise<WorkOrderDetailDto>;
+  abstract updateChecklistItem(
+    input: UpdateChecklistItemInput,
+  ): Promise<ChecklistItemDto>;
 }

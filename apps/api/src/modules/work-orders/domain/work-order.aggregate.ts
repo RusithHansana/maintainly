@@ -7,6 +7,7 @@ import {
 } from '@maintainly/contracts/enums';
 import {
   AssetRetiredError,
+  ChecklistIncompleteError,
   InvalidWorkOrderTransitionError,
   WorkOrderForbiddenError,
   WorkOrderValidationError,
@@ -16,6 +17,16 @@ import type { SlaSnapshot } from './sla-snapshot';
 export interface WorkOrderActor {
   userId: string;
   role: Role;
+}
+
+export interface ChecklistItemSnapshot {
+  id: string;
+  position: number;
+  label: string;
+  required: boolean;
+  done: boolean;
+  doneAt: Date | null;
+  doneById: string | null;
 }
 
 export interface WorkOrderProps {
@@ -34,6 +45,7 @@ export interface WorkOrderProps {
   holdReason: string | null;
   completionNotes: string | null;
   sla: SlaSnapshot;
+  checklist?: readonly ChecklistItemSnapshot[];
   version: number;
   createdAt: Date;
   updatedAt: Date;
@@ -50,6 +62,12 @@ export interface CancelResult {
   fromStatus: WorkOrderStatus;
   toStatus: WorkOrderStatus;
   reason: string;
+}
+
+export interface StatusTransitionResult {
+  fromStatus: WorkOrderStatus;
+  toStatus: WorkOrderStatus;
+  reason?: string;
 }
 
 const TERMINAL_STATUSES: ReadonlySet<WorkOrderStatus> = new Set([
@@ -109,6 +127,7 @@ export class WorkOrder {
   private _holdReason: string | null;
   private _completionNotes: string | null;
   private _sla: SlaSnapshot;
+  private readonly _checklist: ChecklistItemSnapshot[];
   private _version: number;
   readonly createdAt: Date;
   private _updatedAt: Date;
@@ -129,6 +148,7 @@ export class WorkOrder {
     this._holdReason = props.holdReason;
     this._completionNotes = props.completionNotes;
     this._sla = { ...props.sla };
+    this._checklist = (props.checklist ?? []).map((item) => ({ ...item }));
     this._version = props.version;
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
@@ -209,6 +229,10 @@ export class WorkOrder {
 
   get sla(): SlaSnapshot {
     return { ...this._sla };
+  }
+
+  get checklist(): readonly ChecklistItemSnapshot[] {
+    return this._checklist.map((item) => ({ ...item }));
   }
 
   get version(): number {
@@ -321,6 +345,216 @@ export class WorkOrder {
     return {
       fromStatus,
       toStatus: WorkOrderStatus.CANCELLED,
+      reason: trimmedReason,
+    };
+  }
+
+  private assertAssignedTechnician(actor: WorkOrderActor, message: string): void {
+    if (
+      actor.role !== Role.TECHNICIAN ||
+      this._assigneeId !== actor.userId
+    ) {
+      throw new WorkOrderForbiddenError(message);
+    }
+  }
+
+  private assertAssignedTechOrManager(actor: WorkOrderActor, message: string): void {
+    if (isManagerOrAdmin(actor.role)) {
+      return;
+    }
+    if (
+      actor.role === Role.TECHNICIAN &&
+      this._assigneeId === actor.userId
+    ) {
+      return;
+    }
+    throw new WorkOrderForbiddenError(message);
+  }
+
+  start(
+    actor: WorkOrderActor,
+    params: { now: Date },
+  ): StatusTransitionResult {
+    this.assertAssignedTechnician(
+      actor,
+      'Only the assigned technician can start this work order.',
+    );
+
+    if (this._status !== WorkOrderStatus.ASSIGNED) {
+      throw new InvalidWorkOrderTransitionError(
+        `Cannot start a work order in ${this._status} status.`,
+      );
+    }
+
+    const fromStatus = this._status;
+    this._status = WorkOrderStatus.IN_PROGRESS;
+    this._updatedAt = params.now;
+    this._version += 1;
+
+    return { fromStatus, toStatus: WorkOrderStatus.IN_PROGRESS };
+  }
+
+  hold(
+    actor: WorkOrderActor,
+    params: { reason: string; now: Date },
+  ): StatusTransitionResult {
+    this.assertAssignedTechOrManager(
+      actor,
+      'You are not allowed to put this work order on hold.',
+    );
+
+    if (this._status !== WorkOrderStatus.IN_PROGRESS) {
+      throw new InvalidWorkOrderTransitionError(
+        `Cannot put a work order on hold from ${this._status} status.`,
+      );
+    }
+
+    const trimmedReason = params.reason.trim();
+    if (!trimmedReason) {
+      throw new WorkOrderValidationError(
+        'Hold reason is required.',
+        'REASON_REQUIRED',
+      );
+    }
+
+    const fromStatus = this._status;
+    this._status = WorkOrderStatus.ON_HOLD;
+    this._holdReason = trimmedReason;
+    this._updatedAt = params.now;
+    this._version += 1;
+
+    return {
+      fromStatus,
+      toStatus: WorkOrderStatus.ON_HOLD,
+      reason: trimmedReason,
+    };
+  }
+
+  resume(
+    actor: WorkOrderActor,
+    params: { now: Date },
+  ): StatusTransitionResult {
+    this.assertAssignedTechOrManager(
+      actor,
+      'You are not allowed to resume this work order.',
+    );
+
+    if (this._status !== WorkOrderStatus.ON_HOLD) {
+      throw new InvalidWorkOrderTransitionError(
+        `Cannot resume a work order from ${this._status} status.`,
+      );
+    }
+
+    const fromStatus = this._status;
+    this._status = WorkOrderStatus.IN_PROGRESS;
+    this._holdReason = null;
+    this._updatedAt = params.now;
+    this._version += 1;
+
+    return { fromStatus, toStatus: WorkOrderStatus.IN_PROGRESS };
+  }
+
+  assertCanToggleChecklistItem(actor: WorkOrderActor): void {
+    this.assertAssignedTechOrManager(
+      actor,
+      'You are not allowed to update this checklist.',
+    );
+
+    if (this._status !== WorkOrderStatus.IN_PROGRESS) {
+      throw new InvalidWorkOrderTransitionError(
+        'Checklist items can only be updated while work is in progress.',
+      );
+    }
+  }
+
+  complete(
+    actor: WorkOrderActor,
+    params: { completionNotes?: string | null; now: Date },
+  ): StatusTransitionResult {
+    this.assertAssignedTechnician(
+      actor,
+      'Only the assigned technician can complete this work order.',
+    );
+
+    if (this._status !== WorkOrderStatus.IN_PROGRESS) {
+      throw new InvalidWorkOrderTransitionError(
+        `Cannot complete a work order from ${this._status} status.`,
+      );
+    }
+
+    const hasIncompleteRequired = this._checklist.some(
+      (item) => item.required && !item.done,
+    );
+    if (hasIncompleteRequired) {
+      throw new ChecklistIncompleteError();
+    }
+
+    const trimmedNotes = params.completionNotes?.trim() || null;
+    const fromStatus = this._status;
+    this._status = WorkOrderStatus.COMPLETED;
+    this._completionNotes = trimmedNotes;
+    this._updatedAt = params.now;
+    this._version += 1;
+
+    return { fromStatus, toStatus: WorkOrderStatus.COMPLETED };
+  }
+
+  verify(
+    actor: WorkOrderActor,
+    params: { now: Date },
+  ): StatusTransitionResult {
+    if (!isManagerOrAdmin(actor.role)) {
+      throw new WorkOrderForbiddenError(
+        'Only managers and administrators can verify work orders.',
+      );
+    }
+
+    if (this._status !== WorkOrderStatus.COMPLETED) {
+      throw new InvalidWorkOrderTransitionError(
+        `Cannot verify a work order from ${this._status} status.`,
+      );
+    }
+
+    const fromStatus = this._status;
+    this._status = WorkOrderStatus.VERIFIED;
+    this._updatedAt = params.now;
+    this._version += 1;
+
+    return { fromStatus, toStatus: WorkOrderStatus.VERIFIED };
+  }
+
+  reject(
+    actor: WorkOrderActor,
+    params: { reason: string; now: Date },
+  ): StatusTransitionResult {
+    if (!isManagerOrAdmin(actor.role)) {
+      throw new WorkOrderForbiddenError(
+        'Only managers and administrators can reject work orders.',
+      );
+    }
+
+    if (this._status !== WorkOrderStatus.COMPLETED) {
+      throw new InvalidWorkOrderTransitionError(
+        `Cannot reject a work order from ${this._status} status.`,
+      );
+    }
+
+    const trimmedReason = params.reason.trim();
+    if (!trimmedReason) {
+      throw new WorkOrderValidationError(
+        'Rejection reason is required.',
+        'REASON_REQUIRED',
+      );
+    }
+
+    const fromStatus = this._status;
+    this._status = WorkOrderStatus.IN_PROGRESS;
+    this._updatedAt = params.now;
+    this._version += 1;
+
+    return {
+      fromStatus,
+      toStatus: WorkOrderStatus.IN_PROGRESS,
       reason: trimmedReason,
     };
   }
