@@ -17,7 +17,10 @@ const MS_PER_MINUTE = 60_000;
 
 @Injectable()
 export class FallbackSlaClockAdapter extends SlaClockPort {
-  computeInitialSnapshot(priority: Priority, createdAt: Date): SlaSnapshot {
+  async computeInitialSnapshot(
+    priority: Priority,
+    createdAt: Date,
+  ): Promise<SlaSnapshot> {
     const target = FALLBACK_TARGETS_MINUTES[priority];
     return {
       slaCalendar: CalendarKind.ALWAYS_ON,
@@ -37,21 +40,21 @@ export class FallbackSlaClockAdapter extends SlaClockPort {
     };
   }
 
-  onStarted(snapshot: SlaSnapshot, startedAt: Date): SlaSnapshot {
+  async onStarted(snapshot: SlaSnapshot, startedAt: Date): Promise<SlaSnapshot> {
     return {
       ...snapshot,
       respondedAt: snapshot.respondedAt ?? startedAt,
     };
   }
 
-  onHeld(snapshot: SlaSnapshot, heldAt: Date): SlaSnapshot {
+  async onHeld(snapshot: SlaSnapshot, heldAt: Date): Promise<SlaSnapshot> {
     return {
       ...snapshot,
-      holdStartedAt: heldAt,
+      holdStartedAt: snapshot.holdStartedAt ?? heldAt,
     };
   }
 
-  onResumed(snapshot: SlaSnapshot, resumedAt: Date): SlaSnapshot {
+  async onResumed(snapshot: SlaSnapshot, resumedAt: Date): Promise<SlaSnapshot> {
     if (!snapshot.holdStartedAt) {
       return { ...snapshot };
     }
@@ -65,17 +68,26 @@ export class FallbackSlaClockAdapter extends SlaClockPort {
     };
   }
 
-  onCompleted(snapshot: SlaSnapshot, completedAt: Date): SlaSnapshot {
+  async onCompleted(snapshot: SlaSnapshot, completedAt: Date): Promise<SlaSnapshot> {
     return {
       ...snapshot,
       resolvedAt: completedAt,
     };
   }
 
-  onRejected(snapshot: SlaSnapshot, _rejectedAt: Date): SlaSnapshot {
+  async onRejected(snapshot: SlaSnapshot, rejectedAt: Date): Promise<SlaSnapshot> {
+    if (!snapshot.resolvedAt) {
+      return { ...snapshot };
+    }
+    const pausedMs = Math.max(0, rejectedAt.getTime() - snapshot.resolvedAt.getTime());
+    const pausedMinutes = Math.floor(pausedMs / MS_PER_MINUTE);
     return {
       ...snapshot,
       resolvedAt: null,
+      pausedWorkingMinutes: snapshot.pausedWorkingMinutes + pausedMinutes,
+      resolutionDueAt: new Date(
+        snapshot.resolutionDueAt.getTime() + pausedMinutes * MS_PER_MINUTE,
+      ),
     };
   }
 }

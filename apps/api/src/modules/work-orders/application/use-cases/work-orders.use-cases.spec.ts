@@ -114,7 +114,7 @@ function makeDetail(overrides: Partial<WorkOrderDetailDto> = {}): WorkOrderDetai
 }
 
 const fakeSlaClock: SlaClockPort = {
-  computeInitialSnapshot: (_priority, createdAt) => ({
+  computeInitialSnapshot: async (_priority, createdAt) => ({
     slaCalendar: CalendarKind.ALWAYS_ON,
     responseTargetMinutes: 480,
     resolutionTargetMinutes: 2880,
@@ -126,11 +126,11 @@ const fakeSlaClock: SlaClockPort = {
     holdStartedAt: null,
     pausedWorkingMinutes: 0,
   }),
-  onStarted: (s) => s,
-  onHeld: (s) => s,
-  onResumed: (s) => s,
-  onCompleted: (s) => s,
-  onRejected: (s) => s,
+  onStarted: async (s) => s,
+  onHeld: async (s) => s,
+  onResumed: async (s) => s,
+  onCompleted: async (s) => s,
+  onRejected: async (s) => s,
 };
 
 function makeSlaClock(overrides: Partial<SlaClockPort>): SlaClockPort {
@@ -169,7 +169,18 @@ function makeOrder(
     assigneeId: overrides.assigneeId ?? null,
     holdReason: null,
     completionNotes: null,
-    sla: fakeSlaClock.computeInitialSnapshot(Priority.MEDIUM, NOW),
+    sla: {
+      slaCalendar: CalendarKind.ALWAYS_ON,
+      responseTargetMinutes: 480,
+      resolutionTargetMinutes: 2880,
+      atRiskThresholdPercent: 80,
+      responseDueAt: new Date(NOW.getTime() + 480 * 60_000),
+      resolutionDueAt: new Date(NOW.getTime() + 2880 * 60_000),
+      respondedAt: null,
+      resolvedAt: null,
+      holdStartedAt: null,
+      pausedWorkingMinutes: 0,
+    },
     checklist: overrides.checklist ?? [],
     version: overrides.version ?? 0,
     createdAt: NOW,
@@ -594,7 +605,7 @@ describe('Work orders use cases', () => {
   describe('Execution lifecycle use cases', () => {
     it('StartWorkOrderUseCase calls SlaClockPort.onStarted and emits event only after commit', async () => {
       const { published, publisher } = makePublisher();
-      const onStarted = jest.fn((s) => ({ ...s, respondedAt: NOW }));
+      const onStarted = jest.fn(async (s) => ({ ...s, respondedAt: NOW }));
       const repo = {
         findById: jest.fn().mockResolvedValue(
           makeOrder({ status: WorkOrderStatus.ASSIGNED, assigneeId: 'tech-1', version: 1 }),
@@ -662,8 +673,8 @@ describe('Work orders use cases', () => {
 
     it('Hold/Resume call SlaClockPort hooks and suppress events on rollback', async () => {
       const { published, publisher } = makePublisher();
-      const onHeld = jest.fn((s) => ({ ...s, holdStartedAt: NOW }));
-      const onResumed = jest.fn((s) => ({
+      const onHeld = jest.fn(async (s) => ({ ...s, holdStartedAt: NOW }));
+      const onResumed = jest.fn(async (s) => ({
         ...s,
         holdStartedAt: null,
         pausedWorkingMinutes: 15,
@@ -794,7 +805,7 @@ describe('Work orders use cases', () => {
       ).rejects.toThrow(ChecklistIncompleteError);
       expect(published).toHaveLength(0);
 
-      const onCompleted = jest.fn((s) => ({ ...s, resolvedAt: NOW }));
+      const onCompleted = jest.fn(async (s) => ({ ...s, resolvedAt: NOW }));
       const okRepo = {
         findById: jest.fn().mockResolvedValue(
           makeOrder({ status: WorkOrderStatus.IN_PROGRESS, assigneeId: 'tech-1', version: 2 }),
@@ -827,7 +838,13 @@ describe('Work orders use cases', () => {
 
     it('Verify and Reject use cases call SlaClockPort.onRejected and emit events', async () => {
       const { published, publisher } = makePublisher();
-      const onRejected = jest.fn((s) => ({ ...s, resolvedAt: null }));
+      const shiftedDueAt = new Date(NOW.getTime() + 2925 * 60_000);
+      const onRejected = jest.fn(async (s) => ({
+        ...s,
+        resolvedAt: null,
+        pausedWorkingMinutes: 45,
+        resolutionDueAt: shiftedDueAt,
+      }));
       const rejectRepo = {
         findById: jest.fn().mockResolvedValue(
           makeOrder({ status: WorkOrderStatus.COMPLETED, assigneeId: 'tech-1', version: 4 }),
@@ -854,6 +871,8 @@ describe('Work orders use cases', () => {
           data: expect.objectContaining({
             status: WorkOrderStatus.IN_PROGRESS,
             resolvedAt: null,
+            pausedWorkingMinutes: 45,
+            resolutionDueAt: shiftedDueAt,
           }),
         }),
       );

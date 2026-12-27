@@ -73,7 +73,7 @@ export class CreateWorkOrderUseCase {
 
     const now = this.clock.now();
     const priority = input.priority ?? Priority.MEDIUM;
-    const sla = this.slaClock.computeInitialSnapshot(priority, now);
+    const sla = await this.slaClock.computeInitialSnapshot(priority, now);
 
     const workOrder = WorkOrder.createRequest({
       id: randomUUID(),

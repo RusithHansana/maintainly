@@ -44,7 +44,7 @@ export class HoldWorkOrderUseCase {
       throw new VersionConflictError();
     }
 
-    const nextSla = this.slaClock.onHeld(workOrder.sla, now);
+    const nextSla = await this.slaClock.onHeld(workOrder.sla, now);
 
     const updated = await this.workOrders.updateWithHistory({
       id: input.id,

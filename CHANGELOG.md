@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Pure-domain `BusinessCalendar`, async `SlaClockPort` wiring, and SLA seed defaults (Epic 3, Story 3.1):**
+  - Added `SlaStatus` enum, `packages/contracts/src/sla.ts` Zod schemas/DTOs (`slaPolicySchema`, `updateSlaPolicyRequestSchema`, `businessCalendarSettingSchema`, `updateBusinessCalendarRequestSchema`, `slaAtRiskEventSchema`, `slaBreachedEventSchema`), and optional server-computed status fields on `slaSnapshotDtoSchema` (`status`, `responseStatus`, `remainingWorkingMinutes`, `responseAtRiskAt`, `resolutionAtRiskAt`).
+  - Added `luxon` / `@types/luxon` to `apps/api` and implemented pure-domain `BusinessCalendar` (`addWorkingMinutes`, `subtractWorkingMinutes`, `workingMinutesBetween`, `evaluateStatus`) handling nights, weekends, DST spring-forward/fall-back transitions, and non-positive interval guards (`INV-1`, `INV-2`).
+  - Added `SlaModule` with `SlaConfigRepository`, `PrismaSlaConfigRepository`, and async `DatabaseSlaClockAdapter` bound to `SlaClockPort`, replacing `FallbackSlaClockAdapter` in `WorkOrdersModule` without circular imports (`AD-18`).
+  - Converted `SlaClockPort` methods to async `Promise<SlaSnapshot>`, updated all 6 work-order lifecycle use cases to `await` clock hooks, and persisted `resolvedAt: null`, `pausedWorkingMinutes`, and shifted `resolutionDueAt` atomically in `RejectWorkOrderUseCase`.
+  - Updated `apps/api/prisma/seed.ts` to idempotently upsert singleton `BusinessCalendarSetting` (`id = 1`, `UTC`, Mon–Fri `08:00–17:00`) and all 4 `SlaPolicy` rows (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`).
+  - Added unit tests for `BusinessCalendar`, updated async `SlaClockPort` unit tests, and added e2e coverage for DB-backed SLA snapshots, triage priority immutability (`INV-7`), and hold/resume/reject due-date shifting.
 - **Comments and S3-proxied photo attachments with retry (Epic 2, Story 2.3):**
   - Extended `packages/contracts/src/work-orders.ts` with `commentSchema`, `createCommentRequestSchema`, `attachmentSchema`, attachment validation constants (`ALLOWED_ATTACHMENT_MIME_TYPES`, `MAX_ATTACHMENT_BYTES`, `MAX_ATTACHMENTS_PER_WORK_ORDER`), and `comments` / `attachments` on `workOrderDetailSchema`.
   - Added `AttachmentNotFoundError`, `AttachmentLimitReachedError`, and `WorkOrder.assertCanDeleteAttachment` (allowing `MANAGER`/`ADMIN`, or the uploader on non-terminal orders).

@@ -4,6 +4,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
   AssetStatus,
+  CalendarKind,
   LocationType,
   Priority,
   Role,
@@ -131,6 +132,55 @@ describe('WorkOrdersController (e2e)', () => {
       data: { name: `E2E HVAC ${runId}` },
     });
     categoryId = category.id;
+
+    // Ensure SLA defaults exist for DatabaseSlaClockAdapter
+    await prisma.businessCalendarSetting.upsert({
+      where: { id: 1 },
+      update: {},
+      create: {
+        id: 1,
+        workingDays: [1, 2, 3, 4, 5],
+        startMinute: 480,
+        endMinute: 1020,
+        timeZone: 'UTC',
+      },
+    });
+    for (const policy of [
+      {
+        priority: Priority.CRITICAL,
+        responseMinutes: 60,
+        resolutionMinutes: 240,
+        calendar: CalendarKind.ALWAYS_ON,
+        atRiskThresholdPercent: 80,
+      },
+      {
+        priority: Priority.HIGH,
+        responseMinutes: 240,
+        resolutionMinutes: 1440,
+        calendar: CalendarKind.BUSINESS_HOURS,
+        atRiskThresholdPercent: 80,
+      },
+      {
+        priority: Priority.MEDIUM,
+        responseMinutes: 480,
+        resolutionMinutes: 2880,
+        calendar: CalendarKind.BUSINESS_HOURS,
+        atRiskThresholdPercent: 80,
+      },
+      {
+        priority: Priority.LOW,
+        responseMinutes: 1440,
+        resolutionMinutes: 7200,
+        calendar: CalendarKind.BUSINESS_HOURS,
+        atRiskThresholdPercent: 80,
+      },
+    ]) {
+      await prisma.slaPolicy.upsert({
+        where: { priority: policy.priority },
+        update: {},
+        create: policy,
+      });
+    }
   });
 
   afterAll(async () => {
@@ -635,5 +685,123 @@ describe('WorkOrdersController (e2e)', () => {
       .expect(200);
     expect(afterDelete.body.version).toBe(initialVersion);
     expect(afterDelete.body.attachments).toHaveLength(0);
+  });
+
+  it('snapshots SLA from active policy, keeps snapshot immutable on triage priority change, and shifts due dates on resume & reject (E03-REQ-03, E03-REQ-03a, E03-REQ-04a)', async () => {
+    const mediumPolicy = await prisma.slaPolicy.findUniqueOrThrow({
+      where: { priority: Priority.MEDIUM },
+    });
+
+    const createRes = await request(app.getHttpServer())
+      .post('/work-orders')
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .send({
+        title: `SLA snapshot ${runId}`,
+        description: 'Testing DB-backed SLA clock wiring',
+        locationId,
+        assetId: activeAssetId,
+        categoryId,
+        priority: Priority.MEDIUM,
+      })
+      .expect(201);
+
+    const woId = createRes.body.id as string;
+    createdWorkOrderIds.push(woId);
+
+    const initialSla = createRes.body.sla;
+    expect(initialSla.slaCalendar).toBe(mediumPolicy.calendar);
+    expect(initialSla.responseTargetMinutes).toBe(mediumPolicy.responseMinutes);
+    expect(initialSla.resolutionTargetMinutes).toBe(mediumPolicy.resolutionMinutes);
+    expect(initialSla.atRiskThresholdPercent).toBe(mediumPolicy.atRiskThresholdPercent);
+
+    // Triage changes MEDIUM -> HIGH; SLA snapshot columns stay untouched (INV-7)
+    const assignRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/assign`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({
+        priority: Priority.HIGH,
+        assigneeId: userIds.tech1,
+        expectedVersion: 0,
+      })
+      .expect(200);
+
+    expect(assignRes.body.priority).toBe(Priority.HIGH);
+    expect(assignRes.body.sla.slaCalendar).toBe(initialSla.slaCalendar);
+    expect(assignRes.body.sla.responseTargetMinutes).toBe(
+      initialSla.responseTargetMinutes,
+    );
+    expect(assignRes.body.sla.resolutionTargetMinutes).toBe(
+      initialSla.resolutionTargetMinutes,
+    );
+    expect(assignRes.body.sla.responseDueAt).toBe(initialSla.responseDueAt);
+    expect(assignRes.body.sla.resolutionDueAt).toBe(initialSla.resolutionDueAt);
+
+    // Switch this test order to ALWAYS_ON for deterministic hold/reject elapsed math regardless of wall-clock day/hour
+    await prisma.workOrder.update({
+      where: { id: woId },
+      data: { slaCalendar: CalendarKind.ALWAYS_ON },
+    });
+
+    await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/start`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .send({ expectedVersion: 1 })
+      .expect(200);
+
+    const holdRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/hold`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .send({ reason: 'Awaiting part', expectedVersion: 2 })
+      .expect(200);
+
+    const dueBeforeResume = new Date(holdRes.body.sla.resolutionDueAt as string);
+    await prisma.workOrder.update({
+      where: { id: woId },
+      data: {
+        holdStartedAt: new Date(Date.now() - 90 * 60_000),
+      },
+    });
+
+    const resumeRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/resume`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ expectedVersion: 3 })
+      .expect(200);
+
+    expect(resumeRes.body.sla.holdStartedAt).toBeNull();
+    expect(resumeRes.body.sla.pausedWorkingMinutes).toBeGreaterThanOrEqual(90);
+    expect(
+      new Date(resumeRes.body.sla.resolutionDueAt as string).getTime(),
+    ).toBeGreaterThanOrEqual(dueBeforeResume.getTime() + 90 * 60_000);
+
+    const pausedAfterResume = resumeRes.body.sla.pausedWorkingMinutes as number;
+    const dueAfterResume = new Date(resumeRes.body.sla.resolutionDueAt as string);
+
+    await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/complete`)
+      .set('Authorization', `Bearer ${tokens.tech1}`)
+      .send({ expectedVersion: 4 })
+      .expect(200);
+
+    await prisma.workOrder.update({
+      where: { id: woId },
+      data: {
+        resolvedAt: new Date(Date.now() - 45 * 60_000),
+      },
+    });
+
+    const rejectRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/reject`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ reason: 'Re-check pressure', expectedVersion: 5 })
+      .expect(200);
+
+    expect(rejectRes.body.sla.resolvedAt).toBeNull();
+    expect(rejectRes.body.sla.pausedWorkingMinutes).toBeGreaterThanOrEqual(
+      pausedAfterResume + 45,
+    );
+    expect(
+      new Date(rejectRes.body.sla.resolutionDueAt as string).getTime(),
+    ).toBeGreaterThanOrEqual(dueAfterResume.getTime() + 45 * 60_000);
   });
 });

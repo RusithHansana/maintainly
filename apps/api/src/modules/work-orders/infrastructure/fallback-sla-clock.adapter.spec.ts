@@ -12,8 +12,8 @@ describe('FallbackSlaClockAdapter', () => {
     [Priority.LOW, 1440, 7200],
   ])(
     'computes 24x7 ALWAYS_ON snapshot for %s (%im / %im)',
-    (priority, responseMinutes, resolutionMinutes) => {
-      const snapshot = adapter.computeInitialSnapshot(priority, t0);
+    async (priority, responseMinutes, resolutionMinutes) => {
+      const snapshot = await adapter.computeInitialSnapshot(priority, t0);
 
       expect(snapshot.slaCalendar).toBe(CalendarKind.ALWAYS_ON);
       expect(snapshot.responseTargetMinutes).toBe(responseMinutes);
