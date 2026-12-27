@@ -260,6 +260,18 @@ export class WorkOrder {
     throw new WorkOrderForbiddenError();
   }
 
+  assertCanDeleteAttachment(actor: WorkOrderActor, uploadedById: string): void {
+    if (isManagerOrAdmin(actor.role)) {
+      return;
+    }
+    if (actor.userId === uploadedById && !this.isTerminal()) {
+      return;
+    }
+    throw new WorkOrderForbiddenError(
+      'You are not allowed to delete this attachment.',
+    );
+  }
+
   assign(
     actor: WorkOrderActor,
     params: { assigneeId: string; priority: Priority; now: Date },

@@ -467,4 +467,43 @@ describe('WorkOrder aggregate', () => {
       expect(ready.status).toBe(WorkOrderStatus.VERIFIED);
     });
   });
+
+  describe('attachment deletion guard', () => {
+    it('allows MANAGER and ADMIN to delete attachments even on terminal orders', () => {
+      const verified = makeOrder({ status: WorkOrderStatus.VERIFIED });
+      expect(() =>
+        verified.assertCanDeleteAttachment({ userId: 'mgr-1', role: Role.MANAGER }, 'other-user'),
+      ).not.toThrow();
+      expect(() =>
+        verified.assertCanDeleteAttachment({ userId: 'adm-1', role: Role.ADMIN }, 'other-user'),
+      ).not.toThrow();
+    });
+
+    it('allows uploader to delete on non-terminal order, forbids on terminal order', () => {
+      const active = makeOrder({ status: WorkOrderStatus.IN_PROGRESS });
+      expect(() =>
+        active.assertCanDeleteAttachment({ userId: 'req-1', role: Role.REQUESTER }, 'req-1'),
+      ).not.toThrow();
+
+      const cancelled = makeOrder({ status: WorkOrderStatus.CANCELLED });
+      expect(() =>
+        cancelled.assertCanDeleteAttachment({ userId: 'req-1', role: Role.REQUESTER }, 'req-1'),
+      ).toThrow(WorkOrderForbiddenError);
+
+      const verified = makeOrder({ status: WorkOrderStatus.VERIFIED });
+      expect(() =>
+        verified.assertCanDeleteAttachment({ userId: 'tech-1', role: Role.TECHNICIAN }, 'tech-1'),
+      ).toThrow(WorkOrderForbiddenError);
+    });
+
+    it('forbids non-uploader non-manager from deleting attachments', () => {
+      const active = makeOrder({ status: WorkOrderStatus.IN_PROGRESS });
+      expect(() =>
+        active.assertCanDeleteAttachment({ userId: 'req-2', role: Role.REQUESTER }, 'req-1'),
+      ).toThrow(WorkOrderForbiddenError);
+      expect(() =>
+        active.assertCanDeleteAttachment({ userId: 'tech-2', role: Role.TECHNICIAN }, 'req-1'),
+      ).toThrow(WorkOrderForbiddenError);
+    });
+  });
 });

@@ -57,3 +57,18 @@ export class ChecklistItemNotFoundError extends NotFoundError {
     super(`Checklist item ${itemId} not found.`, 'CHECKLIST_ITEM_NOT_FOUND');
   }
 }
+
+export class AttachmentNotFoundError extends NotFoundError {
+  constructor(attachmentId: string) {
+    super(`Attachment ${attachmentId} not found.`, 'ATTACHMENT_NOT_FOUND');
+  }
+}
+
+export class AttachmentLimitReachedError extends ConflictError {
+  constructor(maxCount = 10) {
+    super(
+      `A work order can have at most ${maxCount} photo attachments.`,
+      'ATTACHMENT_LIMIT_REACHED',
+    );
+  }
+}

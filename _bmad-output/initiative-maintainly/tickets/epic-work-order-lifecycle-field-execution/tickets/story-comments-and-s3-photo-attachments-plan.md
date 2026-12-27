@@ -3,14 +3,15 @@ title: 'Comments and S3-proxied photo attachments with retry'
 type: feature
 ticket: '3'
 created: '2026-12-26'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: '4f2867a412864cf18cc69ceec0ce1085b643e31e'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: 'quick'
+review_source: 'pinned'
+lenses_ran:
+  - quick
 review_loop_iteration: 0
 context:
   - _bmad-output/ux-system-maintainly/DESIGN.md
@@ -81,15 +82,15 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `packages/contracts/src/work-orders.ts` -- Add comment/attachment schemas, constants, and extend `workOrderDetailSchema` -- Keeps API and web contracts aligned.
-- [ ] `apps/api/src/modules/work-orders/domain/errors.ts` & `work-order.aggregate.ts` -- Add `AttachmentNotFoundError`, `AttachmentLimitReachedError`, and `assertCanDeleteAttachment` -- Enforces `INV-1`, `INV-5`, `E02-REQ-14a`, `E02-REQ-15a`.
-- [ ] `apps/api/src/modules/work-orders/application/work-order.repository.ts` & `infrastructure/prisma-work-order.repository.ts` -- Hydrate `comments` and `attachments` on detail DTO and implement comment/attachment persistence methods -- Keeps writes outside `WorkOrder.version`.
-- [ ] `apps/api/src/modules/work-orders/application/use-cases/{add-comment,upload-attachment,get-attachment,delete-attachment}.use-case.ts` -- Implement the 4 use cases with `Clock`, `FileStorage`, MIME/size/count checks, and best-effort `deleteObject` rollback -- Delivers `E02-REQ-13` through `E02-REQ-15a`.
-- [ ] `apps/api/src/modules/work-orders/presentation/work-orders.controller.ts` & `work-orders.module.ts` -- Wire the 4 REST routes and register providers -- Completes backend contract.
-- [ ] `apps/api/src/modules/work-orders/domain/work-order.aggregate.spec.ts`, `application/use-cases/work-orders.use-cases.spec.ts` & `apps/api/test/work-orders.e2e-spec.ts` -- Add unit and e2e tests covering every matrix row -- Verifies `E02-REQ-13`–`E02-REQ-15a`.
-- [ ] `apps/web/src/lib/bff/proxy-binary-to-api.ts` & `apps/web/src/app/api/work-orders/[id]/{comments,attachments,attachments/[attachmentId]}/route.ts` -- Add binary/multipart BFF helper with `401` refresh and wire the 3 route files -- Preserves cookie-only auth (`INV-3`).
-- [ ] `apps/web/src/components/work-orders/new-work-order-form.tsx` -- Add staged photo picker, thumbnail previews, sequential upload after creation, and per-photo *Retry* preserving created `WO-ID` -- Delivers `E02-REQ-15`.
-- [ ] `apps/web/src/components/work-orders/work-order-detail.tsx` -- Add Comments thread/composer (draft preserved on `409`), Photos gallery/upload/retry/delete, and single-overlay `'lightbox'` `Dialog` -- Delivers `E02-REQ-13`, `E02-REQ-15a`.
+- [x] `packages/contracts/src/work-orders.ts` -- Add comment/attachment schemas, constants, and extend `workOrderDetailSchema` -- Keeps API and web contracts aligned.
+- [x] `apps/api/src/modules/work-orders/domain/errors.ts` & `work-order.aggregate.ts` -- Add `AttachmentNotFoundError`, `AttachmentLimitReachedError`, and `assertCanDeleteAttachment` -- Enforces `INV-1`, `INV-5`, `E02-REQ-14a`, `E02-REQ-15a`.
+- [x] `apps/api/src/modules/work-orders/application/work-order.repository.ts` & `infrastructure/prisma-work-order.repository.ts` -- Hydrate `comments` and `attachments` on detail DTO and implement comment/attachment persistence methods -- Keeps writes outside `WorkOrder.version`.
+- [x] `apps/api/src/modules/work-orders/application/use-cases/{add-comment,upload-attachment,get-attachment,delete-attachment}.use-case.ts` -- Implement the 4 use cases with `Clock`, `FileStorage`, MIME/size/count checks, and best-effort `deleteObject` rollback -- Delivers `E02-REQ-13` through `E02-REQ-15a`.
+- [x] `apps/api/src/modules/work-orders/presentation/work-orders.controller.ts` & `work-orders.module.ts` -- Wire the 4 REST routes and register providers -- Completes backend contract.
+- [x] `apps/api/src/modules/work-orders/domain/work-order.aggregate.spec.ts`, `application/use-cases/work-orders.use-cases.spec.ts` & `apps/api/test/work-orders.e2e-spec.ts` -- Add unit and e2e tests covering every matrix row -- Verifies `E02-REQ-13`–`E02-REQ-15a`.
+- [x] `apps/web/src/lib/bff/proxy-binary-to-api.ts` & `apps/web/src/app/api/work-orders/[id]/{comments,attachments,attachments/[attachmentId]}/route.ts` -- Add binary/multipart BFF helper with `401` refresh and wire the 3 route files -- Preserves cookie-only auth (`INV-3`).
+- [x] `apps/web/src/components/work-orders/new-work-order-form.tsx` -- Add staged photo picker, thumbnail previews, sequential upload after creation, and per-photo *Retry* preserving created `WO-ID` -- Delivers `E02-REQ-15`.
+- [x] `apps/web/src/components/work-orders/work-order-detail.tsx` -- Add Comments thread/composer (draft preserved on `409`), Photos gallery/upload/retry/delete, and single-overlay `'lightbox'` `Dialog` -- Delivers `E02-REQ-13`, `E02-REQ-15a`.
 
 **Acceptance Criteria:**
 - E02-REQ-13: WHEN a scoped actor submits a comment on `/work-orders/[id]`, the system shall append it (`201`), render it in the thread, and leave `WorkOrder.version` unchanged.
@@ -99,6 +100,19 @@ context:
 - E02-REQ-14c: WHEN a scoped actor requests `GET /work-orders/:id/attachments/:attachmentId`, `work-orders` shall stream the bytes with stored `Content-Type` and `Cache-Control: private, max-age=300`.
 - E02-REQ-15: WHEN a staged photo upload fails after order creation on `/work-orders/new`, the UI shall keep the created `WO-ID` (never duplicating the order) and offer per-photo *Retry*.
 - E02-REQ-15a: WHEN a user clicks a photo thumbnail on `/work-orders/[id]`, the UI shall open it in a single-overlay lightbox `Dialog` and restrict delete to the uploader (non-terminal) or `MANAGER`/`ADMIN`.
+
+## Review Triage Log
+
+### Pass 1 (`quick`) — verdicts: 0 high / 4 medium / 2 low / 0 false / 0 maybe-false
+
+| Finding | Verdict | Route | Evidence |
+| --- | --- | --- | --- |
+| `new-work-order-form.tsx` banner shows `Uploading photos (N/N)…` forever after individual retry of last failed photo | medium | patch | Verified: `handleRetryPhoto` calls `uploadSinglePhoto` without redirecting, so when `failedCount` hits `0` the ternary falls into the `Uploading photos` branch permanently. Add an all-uploaded branch (`uploadedCount === stagedPhotos.length`). |
+| `new-work-order-form.tsx` per-photo Retry button not disabled while `isSubmitting` is true | medium | patch | Verified: queued failed tiles stay clickable during `uploadPhotosSequentially`, allowing duplicate concurrent uploads of the same photo. Disable per-photo Retry when `isSubmitting`. |
+| `upload-attachment.use-case.ts` & `work-order-detail.tsx` 10-attachment cap race | medium | patch | Verified: `work-order-detail.tsx` fires parallel uploads in `handlePhotoFilesSelected`, and `UploadAttachmentUseCase` checks `countAttachments` outside any transaction/lock. Serialize uploads in `work-order-detail.tsx` and guard the 10-file cap atomically inside `createAttachment` with a `WorkOrder` row lock (`FOR UPDATE`, no `version` bump). |
+| `delete-attachment.use-case.ts` runs `findAttachmentById` before `workOrder.assertCanView` | medium | patch | Verified: out-of-scope actors receive `404` vs `403` depending on whether the attachment exists (`AD-15` leak). Call `workOrder.assertCanView(input.actor)` immediately after `findById`, matching `GetAttachmentUseCase`. |
+| `new-work-order-form.tsx` & `work-order-detail.tsx` mobile touch targets under `44px` | low | patch | Verified: Retry (`h-8`), remove/dismiss (`h-7 w-7`), gallery delete (`h-8 w-8`), and Add photos (`h-9`) are below `DESIGN.md` `44px` minimum. Bump to `h-11` / `h-11 w-11`. |
+| `upload-attachment.use-case.ts` validates client `file.mimetype` without magic-byte sniffing | low | defer | Real defense-in-depth gap, though `E02-REQ-14a` and `AD-14` only specify MIME allowlist validation. Logged to `deferred-work.md`. |
 
 ## Design Notes
 

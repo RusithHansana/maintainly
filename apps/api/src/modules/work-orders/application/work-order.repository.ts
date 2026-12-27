@@ -1,5 +1,7 @@
 import type {
+  AttachmentDto,
   ChecklistItemDto,
+  CommentDto,
   PaginatedWorkOrdersResponseDto,
   WorkOrderDetailDto,
 } from '@maintainly/contracts';
@@ -53,6 +55,35 @@ export interface UpdateChecklistItemInput {
   doneById: string | null;
 }
 
+export interface AttachmentRecord {
+  id: string;
+  workOrderId: string;
+  uploadedById: string;
+  storageKey: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: Date;
+}
+
+export interface AddCommentInput {
+  workOrderId: string;
+  authorId: string;
+  body: string;
+  createdAt: Date;
+}
+
+export interface CreateAttachmentInput {
+  id: string;
+  workOrderId: string;
+  uploadedById: string;
+  storageKey: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: Date;
+}
+
 export abstract class WorkOrderRepository {
   abstract findById(id: string): Promise<WorkOrder | null>;
   abstract findDetailById(id: string): Promise<WorkOrderDetailDto | null>;
@@ -67,4 +98,15 @@ export abstract class WorkOrderRepository {
   abstract updateChecklistItem(
     input: UpdateChecklistItemInput,
   ): Promise<ChecklistItemDto>;
+  abstract addComment(input: AddCommentInput): Promise<CommentDto>;
+  abstract countAttachments(workOrderId: string): Promise<number>;
+  abstract createAttachment(input: CreateAttachmentInput): Promise<AttachmentDto>;
+  abstract findAttachmentById(
+    workOrderId: string,
+    attachmentId: string,
+  ): Promise<AttachmentRecord | null>;
+  abstract deleteAttachment(
+    workOrderId: string,
+    attachmentId: string,
+  ): Promise<void>;
 }
