@@ -7,6 +7,7 @@ import { AppService } from './app.service';
 import { AssetsModule } from './modules/assets/assets.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { LocationsModule } from './modules/locations/locations.module';
+import { SlaModule } from './modules/sla/sla.module';
 import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
 import { envSchema, type Env } from './shared/infrastructure/env';
 import { SharedModule } from './shared/shared.module';
@@ -35,6 +36,7 @@ import { SharedModule } from './shared/shared.module';
     IdentityModule,
     LocationsModule,
     AssetsModule,
+    SlaModule,
     WorkOrdersModule,
   ],
   controllers: [AppController],

@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AssetsModule } from '../assets/assets.module';
 import { IdentityModule } from '../identity/identity.module';
 import { LocationsModule } from '../locations/locations.module';
-import { SlaClockPort } from './application/sla-clock.port';
+import { SlaModule } from '../sla/sla.module';
 import { AddCommentUseCase } from './application/use-cases/add-comment.use-case';
 import { AssignWorkOrderUseCase } from './application/use-cases/assign-work-order.use-case';
 import { CancelWorkOrderUseCase } from './application/use-cases/cancel-work-order.use-case';
@@ -23,16 +23,14 @@ import { VerifyWorkOrderUseCase } from './application/use-cases/verify-work-orde
 import { WorkOrderEventPublisher } from './application/work-order-event-publisher.port';
 import { WorkOrderRepository } from './application/work-order.repository';
 import { EventEmitterWorkOrderPublisher } from './infrastructure/event-emitter-publisher.adapter';
-import { FallbackSlaClockAdapter } from './infrastructure/fallback-sla-clock.adapter';
 import { PrismaWorkOrderRepository } from './infrastructure/prisma-work-order.repository';
 import { WorkOrdersController } from './presentation/work-orders.controller';
 
 @Module({
-  imports: [IdentityModule, LocationsModule, AssetsModule],
+  imports: [IdentityModule, LocationsModule, AssetsModule, SlaModule],
   controllers: [WorkOrdersController],
   providers: [
     { provide: WorkOrderRepository, useClass: PrismaWorkOrderRepository },
-    { provide: SlaClockPort, useClass: FallbackSlaClockAdapter },
     { provide: WorkOrderEventPublisher, useClass: EventEmitterWorkOrderPublisher },
     CreateWorkOrderUseCase,
     ListWorkOrdersUseCase,
@@ -52,6 +50,6 @@ import { WorkOrdersController } from './presentation/work-orders.controller';
     GetAttachmentUseCase,
     DeleteAttachmentUseCase,
   ],
-  exports: [WorkOrderRepository, SlaClockPort],
+  exports: [WorkOrderRepository],
 })
 export class WorkOrdersModule {}

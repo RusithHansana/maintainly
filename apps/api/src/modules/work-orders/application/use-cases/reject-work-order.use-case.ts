@@ -44,7 +44,7 @@ export class RejectWorkOrderUseCase {
       throw new VersionConflictError();
     }
 
-    const nextSla = this.slaClock.onRejected(workOrder.sla, now);
+    const nextSla = await this.slaClock.onRejected(workOrder.sla, now);
 
     const updated = await this.workOrders.updateWithHistory({
       id: input.id,
@@ -54,6 +54,8 @@ export class RejectWorkOrderUseCase {
         priority: workOrder.priority,
         assigneeId: workOrder.assigneeId,
         resolvedAt: nextSla.resolvedAt,
+        pausedWorkingMinutes: nextSla.pausedWorkingMinutes,
+        resolutionDueAt: nextSla.resolutionDueAt,
         updatedAt: now,
       },
       historyEntry: {

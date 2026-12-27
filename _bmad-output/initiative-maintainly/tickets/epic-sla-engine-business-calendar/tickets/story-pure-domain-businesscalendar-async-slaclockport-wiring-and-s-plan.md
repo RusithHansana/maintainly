@@ -3,14 +3,14 @@ title: 'Pure-domain BusinessCalendar, async SlaClockPort wiring, and SLA seed de
 type: feature
 ticket: '1'
 created: '2026-12-27'
-status: draft
+status: built
 baseline_revision: '1801f4bc9cde5f0d7270a951cba0368929a219e9'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - _bmad-output/initiative-maintainly/tickets/epic-sla-engine-business-calendar/arch-epic-sla-engine-business-calendar/arch-epic-sla-engine-business-calendar.md
@@ -93,15 +93,15 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `apps/api/package.json` -- Install `luxon` and `@types/luxon` via `pnpm --filter @maintainly/api add luxon` and `add -D @types/luxon` -- Provides IANA timezone math allowed in `domain/` by `.dependency-cruiser.cjs`.
-- [ ] `packages/contracts/src/enums.ts`, `packages/contracts/src/sla.ts`, `packages/contracts/src/work-orders.ts`, `packages/contracts/src/index.ts` -- Add `SlaStatus` enum, `sla.ts` Zod schemas/types, optional server-computed fields on `slaSnapshotDtoSchema`, and re-export `./sla` -- Establishes shared SLA contract types (`E03-REQ-02`).
-- [ ] `apps/api/src/modules/sla/domain/business-calendar.ts` -- Implement pure-domain `BusinessCalendar` with `addWorkingMinutes`, `workingMinutesBetween`, and `evaluateStatus` -- Pure Luxon working-hours engine (`E03-REQ-01`, `INV-1`, `INV-2`).
-- [ ] `apps/api/src/modules/sla/application/ports/sla-config.repository.ts`, `apps/api/src/modules/sla/infrastructure/prisma-sla-config.repository.ts`, `apps/api/src/modules/sla/infrastructure/database-sla-clock.adapter.ts`, `apps/api/src/modules/sla/sla.module.ts` -- Create `SlaConfigRepository`, `PrismaSlaConfigRepository`, async `DatabaseSlaClockAdapter`, and `SlaModule` exporting `SlaClockPort` -- Connects `work-orders` to DB-backed SLA config without circular module imports (`AD-18`).
-- [ ] `apps/api/src/modules/work-orders/application/sla-clock.port.ts`, `apps/api/src/modules/work-orders/infrastructure/fallback-sla-clock.adapter.ts`, `apps/api/src/modules/work-orders/work-orders.module.ts`, `apps/api/src/app.module.ts` -- Convert `SlaClockPort` to async `Promise<SlaSnapshot>`, update `FallbackSlaClockAdapter`, import `SlaModule` in `WorkOrdersModule` and `AppModule` -- Wires real SLA clock adapter (`E03-REQ-03`).
-- [ ] `apps/api/src/modules/work-orders/application/use-cases/*.use-case.ts` -- Await all 6 `SlaClockPort` calls in `create`, `start`, `hold`, `resume`, `complete`, and `reject`; in `RejectWorkOrderUseCase`, persist `resolvedAt`, `pausedWorkingMinutes`, and `resolutionDueAt` atomically -- Fixes rejection due-date shifting (`E03-REQ-04`, `E03-REQ-04a`).
-- [ ] `apps/api/prisma/seed.ts` -- Upsert singleton `BusinessCalendarSetting` (`id = 1`, `UTC`, `[1,2,3,4,5]`, `480..1020`) and all 4 `SlaPolicy` rows -- Idempotent SLA seed defaults (`E03-REQ-05`, `OKR-1`).
-- [ ] `apps/api/src/modules/sla/domain/business-calendar.spec.ts`, `apps/api/src/modules/work-orders/infrastructure/fallback-sla-clock.adapter.spec.ts`, `apps/api/src/modules/work-orders/application/use-cases/work-orders.use-cases.spec.ts`, `apps/api/test/work-orders.e2e-spec.ts` -- Unit and e2e tests covering every I/O Matrix row including DST transitions, non-positive intervals, reject atomic persistence, creation snapshot, and triage immutability -- Verifies `>= 85%` domain coverage (`OKR-2`, `OKR-3`).
-- [ ] `CHANGELOG.md` -- Add concise bullet under `## [Unreleased]` (`Added` / `Changed`) referencing Story 3.1.
+- [x] `apps/api/package.json` -- Install `luxon` and `@types/luxon` via `pnpm --filter @maintainly/api add luxon` and `add -D @types/luxon` -- Provides IANA timezone math allowed in `domain/` by `.dependency-cruiser.cjs`.
+- [x] `packages/contracts/src/enums.ts`, `packages/contracts/src/sla.ts`, `packages/contracts/src/work-orders.ts`, `packages/contracts/src/index.ts` -- Add `SlaStatus` enum, `sla.ts` Zod schemas/types, optional server-computed fields on `slaSnapshotDtoSchema`, and re-export `./sla` -- Establishes shared SLA contract types (`E03-REQ-02`).
+- [x] `apps/api/src/modules/sla/domain/business-calendar.ts` -- Implement pure-domain `BusinessCalendar` with `addWorkingMinutes`, `workingMinutesBetween`, and `evaluateStatus` -- Pure Luxon working-hours engine (`E03-REQ-01`, `INV-1`, `INV-2`).
+- [x] `apps/api/src/modules/sla/application/ports/sla-config.repository.ts`, `apps/api/src/modules/sla/infrastructure/prisma-sla-config.repository.ts`, `apps/api/src/modules/sla/infrastructure/database-sla-clock.adapter.ts`, `apps/api/src/modules/sla/sla.module.ts` -- Create `SlaConfigRepository`, `PrismaSlaConfigRepository`, async `DatabaseSlaClockAdapter`, and `SlaModule` exporting `SlaClockPort` -- Connects `work-orders` to DB-backed SLA config without circular module imports (`AD-18`).
+- [x] `apps/api/src/modules/work-orders/application/sla-clock.port.ts`, `apps/api/src/modules/work-orders/infrastructure/fallback-sla-clock.adapter.ts`, `apps/api/src/modules/work-orders/work-orders.module.ts`, `apps/api/src/app.module.ts` -- Convert `SlaClockPort` to async `Promise<SlaSnapshot>`, update `FallbackSlaClockAdapter`, import `SlaModule` in `WorkOrdersModule` and `AppModule` -- Wires real SLA clock adapter (`E03-REQ-03`).
+- [x] `apps/api/src/modules/work-orders/application/use-cases/*.use-case.ts` -- Await all 6 `SlaClockPort` calls in `create`, `start`, `hold`, `resume`, `complete`, and `reject`; in `RejectWorkOrderUseCase`, persist `resolvedAt`, `pausedWorkingMinutes`, and `resolutionDueAt` atomically -- Fixes rejection due-date shifting (`E03-REQ-04`, `E03-REQ-04a`).
+- [x] `apps/api/prisma/seed.ts` -- Upsert singleton `BusinessCalendarSetting` (`id = 1`, `UTC`, `[1,2,3,4,5]`, `480..1020`) and all 4 `SlaPolicy` rows -- Idempotent SLA seed defaults (`E03-REQ-05`, `OKR-1`).
+- [x] `apps/api/src/modules/sla/domain/business-calendar.spec.ts`, `apps/api/src/modules/work-orders/infrastructure/fallback-sla-clock.adapter.spec.ts`, `apps/api/src/modules/work-orders/application/use-cases/work-orders.use-cases.spec.ts`, `apps/api/test/work-orders.e2e-spec.ts` -- Unit and e2e tests covering every I/O Matrix row including DST transitions, non-positive intervals, reject atomic persistence, creation snapshot, and triage immutability -- Verifies `>= 85%` domain coverage (`OKR-2`, `OKR-3`).
+- [x] `CHANGELOG.md` -- Add concise bullet under `## [Unreleased]` (`Added` / `Changed`) referencing Story 3.1.
 
 **Acceptance Criteria:**
 - E03-REQ-01: WHEN `BusinessCalendar` computes `addWorkingMinutes`, `workingMinutesBetween`, or `evaluateStatus`, the `sla` domain layer shall import only `luxon` and `@maintainly/contracts/enums` and read time only from explicit `Date` arguments (`INV-1`, `INV-2`, `OKR-3`).
@@ -115,6 +115,15 @@ context:
 ## Plan Change Log
 
 ## Review Triage Log
+
+Verdict counts: high=0, medium=1, low=3, false=0, maybe-false=0
+
+| Finding | Verdict | Route | Evidence |
+| --- | --- | --- | --- |
+| `apps/api/src/modules/sla/domain/business-calendar.ts` — missing `timeZone` / ISO weekday / minute bounds validation in constructor | `medium` | `patch` | Confirmed: invalid `timeZone` or out-of-range `workingDays` (`[0]`/`[8]`) causes infinite loop in `addWorkingMinutes`/`subtractWorkingMinutes` because `workingDaySet.has(NaN)` is always `false`. |
+| `packages/contracts/src/sla.ts` — `businessCalendarFields.timeZone` only checks non-empty string, not valid IANA zone | `low` | `defer` | Confirmed against `arch-epic-sla-engine-business-calendar.md` line 108; line 127 assigns `IANAZone.isValidZone` validation to `PUT /sla/calendar` in Story 3.2. |
+| `apps/api/src/modules/work-orders/infrastructure/fallback-sla-clock.adapter.ts` — `onRejected` uses `Math.round` and raw `pausedMs` vs `Math.floor` + integer minutes | `low` | `patch` | Confirmed: diverges from `DatabaseSlaClockAdapter.onRejected` / `BusinessCalendar.workingMinutesBetween`; easy direct alignment even though fallback adapter is no longer bound in `WorkOrdersModule`. |
+| `apps/api/src/modules/sla/domain/business-calendar.spec.ts` — DST test omits `addWorkingMinutes` / `subtractWorkingMinutes` across fall-back transition | `low` | `patch` | Confirmed: lines 1128–1149 test `workingMinutesBetween` for spring/fall and `addWorkingMinutes` for spring-forward only. |
 
 ## Design Notes
 

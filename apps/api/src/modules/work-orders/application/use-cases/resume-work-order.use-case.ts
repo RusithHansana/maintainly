@@ -40,7 +40,7 @@ export class ResumeWorkOrderUseCase {
       throw new VersionConflictError();
     }
 
-    const nextSla = this.slaClock.onResumed(workOrder.sla, now);
+    const nextSla = await this.slaClock.onResumed(workOrder.sla, now);
 
     const updated = await this.workOrders.updateWithHistory({
       id: input.id,

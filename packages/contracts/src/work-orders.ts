@@ -6,6 +6,7 @@ import {
   WorkOrderSource,
   WorkOrderStatus,
 } from './enums';
+import { slaStatusSchema } from './sla';
 
 export const prioritySchema = z.enum(Priority);
 export const workOrderStatusSchema = z.enum(WorkOrderStatus);
@@ -181,6 +182,11 @@ export const slaSnapshotDtoSchema = z.object({
   resolvedAt: z.string().nullable(),
   holdStartedAt: z.string().nullable(),
   pausedWorkingMinutes: z.number().int(),
+  status: slaStatusSchema.optional(),
+  responseStatus: slaStatusSchema.optional(),
+  remainingWorkingMinutes: z.number().int().optional(),
+  responseAtRiskAt: z.string().optional(),
+  resolutionAtRiskAt: z.string().optional(),
 });
 export type SlaSnapshotDto = z.infer<typeof slaSnapshotDtoSchema>;
 

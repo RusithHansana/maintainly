@@ -1,7 +1,12 @@
 import { config } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { hash } from '@node-rs/argon2';
-import { Role, LocationType } from '@maintainly/contracts/enums';
+import {
+    CalendarKind,
+    LocationType,
+    Priority,
+    Role,
+} from '@maintainly/contracts/enums';
 import { PrismaClient } from '../src/generated/prisma/client';
 
 config({ path: '../../.env' });
@@ -43,6 +48,56 @@ async function main() {
 
     // Asset types and categories: upsert by name (Electrical, Plumbing, HVAC, General).
     // Assets: upsert by serialNumber, each attached to a location and an asset type.
+
+    await prisma.businessCalendarSetting.upsert({
+        where: { id: 1 },
+        update: {},
+        create: {
+            id: 1,
+            workingDays: [1, 2, 3, 4, 5],
+            startMinute: 480,
+            endMinute: 1020,
+            timeZone: 'UTC',
+        },
+    });
+
+    const slaPolicies = [
+        {
+            priority: Priority.CRITICAL,
+            responseMinutes: 60,
+            resolutionMinutes: 240,
+            calendar: CalendarKind.ALWAYS_ON,
+            atRiskThresholdPercent: 80,
+        },
+        {
+            priority: Priority.HIGH,
+            responseMinutes: 240,
+            resolutionMinutes: 1440,
+            calendar: CalendarKind.BUSINESS_HOURS,
+            atRiskThresholdPercent: 80,
+        },
+        {
+            priority: Priority.MEDIUM,
+            responseMinutes: 480,
+            resolutionMinutes: 2880,
+            calendar: CalendarKind.BUSINESS_HOURS,
+            atRiskThresholdPercent: 80,
+        },
+        {
+            priority: Priority.LOW,
+            responseMinutes: 1440,
+            resolutionMinutes: 7200,
+            calendar: CalendarKind.BUSINESS_HOURS,
+            atRiskThresholdPercent: 80,
+        },
+    ];
+    for (const policy of slaPolicies) {
+        await prisma.slaPolicy.upsert({
+            where: { priority: policy.priority },
+            update: {},
+            create: policy,
+        });
+    }
 }
 
 main().finally(() => prisma.$disconnect());
