@@ -3,14 +3,14 @@ title: 'BullMQ 1-minute SLA alert monitor and idempotent event emission'
 type: feature
 ticket: '3'
 created: '2026-12-28'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: '799403ac9e3864bf4daf534e0344937c08224dbf'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - _bmad-output/initiative-maintainly/tickets/epic-sla-engine-business-calendar/arch-epic-sla-engine-business-calendar/arch-epic-sla-engine-business-calendar.md
@@ -75,14 +75,14 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `apps/api/package.json` -- Install `bullmq` and `ioredis` via `pnpm --filter @maintainly/api add bullmq ioredis` -- Provides Redis-backed repeatable queue and client for `infrastructure/`.
-- [ ] `apps/api/src/shared/infrastructure/env.ts`, `apps/api/src/shared/infrastructure/s3-file-storage.spec.ts`, `apps/api/src/shared/infrastructure/smtp-email-sender.spec.ts` -- Add `REDIS_URL: z.url()` to `envSchema` and update existing mock `Env` fixtures -- Satisfies `E03-REQ-11b` config validation.
-- [ ] `apps/api/src/modules/sla/application/ports/sla-monitor.repository.ts`, `apps/api/src/modules/sla/application/ports/sla-event-publisher.port.ts` -- Create abstract repository and event publisher ports -- Keeps `application/` free of Prisma, EventEmitter, BullMQ, and Redis (`INV-1`).
-- [ ] `apps/api/src/modules/sla/application/use-cases/run-sla-monitor-tick.use-case.ts` -- Implement tick evaluation using `BusinessCalendar`, `Clock`, `SlaConfigRepository`, `SlaMonitorRepository`, and `SlaEventPublisherPort` -- Core alert claim and emission logic (`E03-REQ-11a`, `E03-REQ-12`, `E03-REQ-12a`, `INV-2`).
-- [ ] `apps/api/src/modules/sla/infrastructure/prisma-sla-monitor.repository.ts`, `apps/api/src/modules/sla/infrastructure/event-emitter-sla-publisher.adapter.ts` -- Implement Prisma conditional `updateMany` claim adapter and `EventEmitter2` publisher -- Atomic flag claiming and event emission (`AD-8`, `AD-19`).
-- [ ] `apps/api/src/modules/sla/infrastructure/sla-monitor.processor.ts`, `apps/api/src/modules/sla/sla.module.ts` -- Implement BullMQ repeatable 1-minute job (`sla-check-tick`) with `NODE_ENV === 'test'` guard and clean teardown; wire providers into `SlaModule` -- Schedules background SLA monitoring (`E03-REQ-11`, `E03-REQ-11b`).
-- [ ] `apps/api/src/modules/sla/application/use-cases/run-sla-monitor-tick.use-case.spec.ts`, `apps/api/test/sla-monitor.e2e-spec.ts` -- Add unit and integration tests covering excluded statuses, response vs resolution evaluation, duplicate ticks, overlapping claims (`count === 0`), and `NODE_ENV=test` safety -- Verifies `OKR-2`.
-- [ ] `CHANGELOG.md` -- Record Story 3.3 under `## [Unreleased]` (`Added`).
+- [x] `apps/api/package.json` -- Install `bullmq` and `ioredis` via `pnpm --filter @maintainly/api add bullmq ioredis` -- Provides Redis-backed repeatable queue and client for `infrastructure/`.
+- [x] `apps/api/src/shared/infrastructure/env.ts`, `apps/api/src/shared/infrastructure/s3-file-storage.spec.ts`, `apps/api/src/shared/infrastructure/smtp-email-sender.spec.ts` -- Add `REDIS_URL: z.url()` to `envSchema` and update existing mock `Env` fixtures -- Satisfies `E03-REQ-11b` config validation.
+- [x] `apps/api/src/modules/sla/application/ports/sla-monitor.repository.ts`, `apps/api/src/modules/sla/application/ports/sla-event-publisher.port.ts` -- Create abstract repository and event publisher ports -- Keeps `application/` free of Prisma, EventEmitter, BullMQ, and Redis (`INV-1`).
+- [x] `apps/api/src/modules/sla/application/use-cases/run-sla-monitor-tick.use-case.ts` -- Implement tick evaluation using `BusinessCalendar`, `Clock`, `SlaConfigRepository`, `SlaMonitorRepository`, and `SlaEventPublisherPort` -- Core alert claim and emission logic (`E03-REQ-11a`, `E03-REQ-12`, `E03-REQ-12a`, `INV-2`).
+- [x] `apps/api/src/modules/sla/infrastructure/prisma-sla-monitor.repository.ts`, `apps/api/src/modules/sla/infrastructure/event-emitter-sla-publisher.adapter.ts` -- Implement Prisma conditional `updateMany` claim adapter and `EventEmitter2` publisher -- Atomic flag claiming and event emission (`AD-8`, `AD-19`).
+- [x] `apps/api/src/modules/sla/infrastructure/sla-monitor.processor.ts`, `apps/api/src/modules/sla/sla.module.ts` -- Implement BullMQ repeatable 1-minute job (`sla-check-tick`) with `NODE_ENV === 'test'` guard and clean teardown; wire providers into `SlaModule` -- Schedules background SLA monitoring (`E03-REQ-11`, `E03-REQ-11b`).
+- [x] `apps/api/src/modules/sla/application/use-cases/run-sla-monitor-tick.use-case.spec.ts`, `apps/api/test/sla-monitor.e2e-spec.ts` -- Add unit and integration tests covering excluded statuses, response vs resolution evaluation, duplicate ticks, overlapping claims (`count === 0`), and `NODE_ENV=test` safety -- Verifies `OKR-2`.
+- [x] `CHANGELOG.md` -- Record Story 3.3 under `## [Unreleased]` (`Added`).
 
 **Acceptance Criteria:**
 - E03-REQ-11: WHEN the API starts outside `NODE_ENV=test`, `SlaMonitorProcessor` shall schedule a repeatable 1-minute BullMQ job (`sla-check-tick`) that invokes `RunSlaMonitorTickUseCase` using `BusinessCalendar` and `Clock`.
@@ -91,6 +91,17 @@ context:
 - E03-REQ-12: WHEN a response or resolution threshold (`AT_RISK` or `BREACHED`) is crossed and the matching `*NotifiedAt` flag is null, `sla` shall atomically claim the flag via conditional `updateMany` and emit the matching event only when `count === 1`.
 - E03-REQ-12a: IF `claimAlertFlag` returns `false` (`count === 0`), THEN `RunSlaMonitorTickUseCase` shall emit zero domain events for that flag.
 - INV-1: WHEN `pnpm depcruise` runs, it shall pass with `0` illegal imports confirming `bullmq` and `ioredis` live strictly inside `apps/api/src/modules/sla/infrastructure/`.
+
+## Review Triage Log
+
+Verdict counts: high=0, medium=2, low=2, false=0, maybe-false=0
+
+| Finding | Verdict | Route | Evidence |
+| --- | --- | --- | --- |
+| `apps/api/src/modules/sla/infrastructure/prisma-sla-monitor.repository.ts:21-49` — `findOpenCandidates` filters only by `status notIn EXCLUDED_STATUSES` without due-date/null-flag predicates | `low` | `defer` | Confirmed: `BusinessCalendar` computes `atRiskAt` in app code so raw SQL due-date bounds cannot filter `AT_RISK` accurately without policy/calendar math; adding an unnotified-flag `OR` predicate/index optimization is minor follow-up for large tables. |
+| `apps/api/src/modules/sla/infrastructure/sla-monitor.processor.ts:36-67` — no `'error'` listener on `this.queue` or `this.redis` | `medium` | `patch` | Confirmed: only `this.worker.on('error', ...)` is attached; unhandled `'error'` events on `IORedis` or BullMQ `Queue` can crash the API process on Redis disconnects. |
+| `apps/api/src/modules/sla/infrastructure/sla-monitor.processor.ts:36-44` — `this.redis` and `this.queue` are not cleaned up if `upsertJobScheduler` throws | `medium` | `patch` | Confirmed: if `upsertJobScheduler` fails during startup, both resources remain open and assigned. |
+| `apps/api/test/sla-monitor.e2e-spec.ts:74-85` — `E03-REQ-11b` check does not verify `SlaMonitorProcessor` skipped creating `IORedis`/`Queue`/`Worker` | `low` | `patch` | Confirmed: if local Redis is running, `app.init()` passes even if the `NODE_ENV === 'test'` guard were removed; spying on `Queue.prototype.upsertJobScheduler` verifies skip without adding public surface. |
 
 ## Design Notes
 

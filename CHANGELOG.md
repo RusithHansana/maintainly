@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **BullMQ 1-minute SLA alert monitor and idempotent event emission (Epic 3, Story 3.3):**
+  - Added `bullmq` and `ioredis` dependencies to `apps/api` and validated `REDIS_URL` in `envSchema`.
+  - Added `SlaMonitorRepository`, `SlaEventPublisherPort`, and `RunSlaMonitorTickUseCase` using `BusinessCalendar` and `Clock` to evaluate open work orders, exclude `ON_HOLD`/`COMPLETED`/`VERIFIED`/`CANCELLED` orders, limit response alerts to `NEW`/`ASSIGNED` orders with `respondedAt === null`, and emit `sla.at-risk` / `sla.breached` only after atomically claiming nullable `*NotifiedAt` flags (`AD-19`, `INV-1`, `INV-2`).
+  - Added `PrismaSlaMonitorRepository` (conditional `updateMany`), `EventEmitterSlaPublisherAdapter`, and `SlaMonitorProcessor` (repeatable 1-minute `sla-check-tick` BullMQ scheduler/worker disabled when `NODE_ENV === 'test'`).
+  - Added unit tests (`run-sla-monitor-tick.use-case.spec.ts`) and integration/e2e coverage (`apps/api/test/sla-monitor.e2e-spec.ts`).
 - **SLA settings API, `/admin/sla` UI, and server-computed SLA badges (Epic 3, Story 3.2):**
   - Extended `slaSnapshotDtoSchema` with optional nullable alert-sent timestamps (`responseAtRiskNotifiedAt`, `responseBreachedNotifiedAt`, `resolutionAtRiskNotifiedAt`, `resolutionBreachedNotifiedAt`).
   - Added `findAllPolicies`, `upsertPolicy`, and `upsertCalendar` on `SlaConfigRepository` / `PrismaSlaConfigRepository`, plus `ListSlaPoliciesUseCase`, `UpdateSlaPolicyUseCase`, `GetBusinessCalendarUseCase`, `UpdateBusinessCalendarUseCase` (Luxon IANA timezone validation), and `SlaController` (`GET`/`PUT /sla/policies` and `/sla/calendar`, `ADMIN`/`MANAGER` reads, `ADMIN`-only writes).
