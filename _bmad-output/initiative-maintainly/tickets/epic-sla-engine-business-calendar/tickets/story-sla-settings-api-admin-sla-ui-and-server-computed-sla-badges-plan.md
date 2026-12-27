@@ -3,14 +3,14 @@ title: 'SLA settings API, /admin/sla UI, and server-computed SLA badges'
 type: feature
 ticket: '2'
 created: '2026-12-27'
-status: draft
-baseline_revision: '51b6d8ee84b175084ef09c72f75567bb74c4f970'
+status: built
+baseline_revision: 'fad77895bae4d39711e97556ae6ec7b4fec87924'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - _bmad-output/ux-system-maintainly/DESIGN.md
@@ -88,16 +88,16 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `packages/contracts/src/work-orders.ts` -- Add optional nullable `responseAtRiskNotifiedAt`, `responseBreachedNotifiedAt`, `resolutionAtRiskNotifiedAt`, `resolutionBreachedNotifiedAt` to `slaSnapshotDtoSchema` -- Enables **SLA Clocks** alert timestamps without breaking callers (`E03-REQ-09`).
-- [ ] `apps/api/src/modules/sla/application/ports/sla-config.repository.ts`, `apps/api/src/modules/sla/infrastructure/prisma-sla-config.repository.ts` -- Add `findAllPolicies()`, `upsertPolicy()`, and `upsertCalendar()` -- Provides persistence methods for the settings API (`E03-REQ-06`).
-- [ ] `apps/api/src/modules/sla/application/use-cases/sla-settings.use-cases.ts`, `apps/api/src/modules/sla/presentation/sla.controller.ts`, `apps/api/src/modules/sla/sla.module.ts` -- Implement `ListSlaPoliciesUseCase`, `UpdateSlaPolicyUseCase`, `GetBusinessCalendarUseCase`, `UpdateBusinessCalendarUseCase` (with `IANAZone.isValidZone` validation throwing `ValidationError`), and `SlaController` (`GET`/`PUT` with `@Roles`) -- Delivers RBAC-protected SLA settings API (`E03-REQ-06`, `E03-REQ-06a`, `E03-REQ-06b`).
-- [ ] `apps/api/src/modules/work-orders/infrastructure/prisma-work-order.repository.ts` -- Inject `SlaConfigRepository` and `Clock`, load calendar once per query, enrich `sla` DTO with `BusinessCalendar.evaluateStatus(...)` outputs and `*NotifiedAt` fields -- Populates server-computed SLA state on all work order responses (`E03-REQ-08`, `E03-REQ-09`, `AD-17`).
-- [ ] `apps/web/src/app/api/sla/policies/route.ts`, `apps/web/src/app/api/sla/policies/[priority]/route.ts`, `apps/web/src/app/api/sla/calendar/route.ts` -- Add thin `proxyToApi` BFF route handlers for `GET`/`PUT` -- Preserves cookie-only browser auth (`INV-3`, `E03-REQ-07`).
-- [ ] `apps/web/src/app/(app)/admin/layout.tsx`, `apps/web/src/app/(app)/admin/users/layout.tsx`, `apps/web/src/components/shell/app-shell.tsx` -- Move strict `Role.ADMIN` check onto `/admin/users/layout.tsx` and add `SLA` (`/admin/sla`) nav item for `ADMIN` and `MANAGER` -- Lets Managers view `/admin/sla` without weakening `/admin/users` (`E03-REQ-07a`).
-- [ ] `apps/web/src/app/(app)/admin/sla/page.tsx`, `apps/web/src/components/sla/sla-settings-view.tsx` -- Build `/admin/sla` with calendar card, desktop table + mobile stacked policy cards, read-only Manager mode, `ForbiddenNotice` for Requester/Technician, `44px` touch targets, skeletons, inline validation, and draft preservation on error -- Delivers SLA settings UI (`E03-REQ-07`, `E03-REQ-07a`).
-- [ ] `apps/web/src/components/work-orders/badges.tsx`, `apps/web/src/components/work-orders/work-order-detail.tsx` -- Refactor `SlaPill` to server-computed fields with `Pending` fallback, replace `SLA Due Dates` with dual **SLA Clocks** card, and add triage priority helper text -- Completes work order SLA UI (`E03-REQ-08`, `E03-REQ-08a`, `E03-REQ-09`, `E03-REQ-10`).
-- [ ] `apps/api/test/sla.e2e-spec.ts` -- Add API e2e tests covering RBAC, invalid calendar/policy `400`, snapshot isolation on policy/calendar edits, and server-computed `sla` fields on work order DTOs -- Verifies `E03-REQ-06`, `06a`, `06b`, and `AD-17` (`OKR-2`).
-- [ ] `CHANGELOG.md` -- Record Story 3.2 changes under `## [Unreleased]`.
+- [x] `packages/contracts/src/work-orders.ts` -- Add optional nullable `responseAtRiskNotifiedAt`, `responseBreachedNotifiedAt`, `resolutionAtRiskNotifiedAt`, `resolutionBreachedNotifiedAt` to `slaSnapshotDtoSchema` -- Enables **SLA Clocks** alert timestamps without breaking callers (`E03-REQ-09`).
+- [x] `apps/api/src/modules/sla/application/ports/sla-config.repository.ts`, `apps/api/src/modules/sla/infrastructure/prisma-sla-config.repository.ts` -- Add `findAllPolicies()`, `upsertPolicy()`, and `upsertCalendar()` -- Provides persistence methods for the settings API (`E03-REQ-06`).
+- [x] `apps/api/src/modules/sla/application/use-cases/sla-settings.use-cases.ts`, `apps/api/src/modules/sla/presentation/sla.controller.ts`, `apps/api/src/modules/sla/sla.module.ts` -- Implement `ListSlaPoliciesUseCase`, `UpdateSlaPolicyUseCase`, `GetBusinessCalendarUseCase`, `UpdateBusinessCalendarUseCase` (with `IANAZone.isValidZone` validation throwing `ValidationError`), and `SlaController` (`GET`/`PUT` with `@Roles`) -- Delivers RBAC-protected SLA settings API (`E03-REQ-06`, `E03-REQ-06a`, `E03-REQ-06b`).
+- [x] `apps/api/src/modules/work-orders/infrastructure/prisma-work-order.repository.ts` -- Inject `SlaConfigRepository` and `Clock`, load calendar once per query, enrich `sla` DTO with `BusinessCalendar.evaluateStatus(...)` outputs and `*NotifiedAt` fields -- Populates server-computed SLA state on all work order responses (`E03-REQ-08`, `E03-REQ-09`, `AD-17`).
+- [x] `apps/web/src/app/api/sla/policies/route.ts`, `apps/web/src/app/api/sla/policies/[priority]/route.ts`, `apps/web/src/app/api/sla/calendar/route.ts` -- Add thin `proxyToApi` BFF route handlers for `GET`/`PUT` -- Preserves cookie-only browser auth (`INV-3`, `E03-REQ-07`).
+- [x] `apps/web/src/app/(app)/admin/layout.tsx`, `apps/web/src/app/(app)/admin/users/layout.tsx`, `apps/web/src/components/shell/app-shell.tsx` -- Move strict `Role.ADMIN` check onto `/admin/users/layout.tsx` and add `SLA` (`/admin/sla`) nav item for `ADMIN` and `MANAGER` -- Lets Managers view `/admin/sla` without weakening `/admin/users` (`E03-REQ-07a`).
+- [x] `apps/web/src/app/(app)/admin/sla/page.tsx`, `apps/web/src/components/sla/sla-settings-view.tsx` -- Build `/admin/sla` with calendar card, desktop table + mobile stacked policy cards, read-only Manager mode, `ForbiddenNotice` for Requester/Technician, `44px` touch targets, skeletons, inline validation, and draft preservation on error -- Delivers SLA settings UI (`E03-REQ-07`, `E03-REQ-07a`).
+- [x] `apps/web/src/components/work-orders/badges.tsx`, `apps/web/src/components/work-orders/work-order-detail.tsx` -- Refactor `SlaPill` to server-computed fields with `Pending` fallback, replace `SLA Due Dates` with dual **SLA Clocks** card, and add triage priority helper text -- Completes work order SLA UI (`E03-REQ-08`, `E03-REQ-08a`, `E03-REQ-09`, `E03-REQ-10`).
+- [x] `apps/api/test/sla.e2e-spec.ts` -- Add API e2e tests covering RBAC, invalid calendar/policy `400`, snapshot isolation on policy/calendar edits, and server-computed `sla` fields on work order DTOs -- Verifies `E03-REQ-06`, `06a`, `06b`, and `AD-17` (`OKR-2`).
+- [x] `CHANGELOG.md` -- Record Story 3.2 changes under `## [Unreleased]`.
 
 **Acceptance Criteria:**
 - E03-REQ-06: WHEN `ADMIN` or `MANAGER` requests `GET /sla/policies` or `GET /sla/calendar`, `sla` shall return `200` with ordered policies and singleton calendar, and WHEN non-`ADMIN` sends `PUT`, `sla` shall return `403`.
@@ -114,6 +114,16 @@ context:
 ## Plan Change Log
 
 ## Review Triage Log
+
+Verdict counts: high=0, medium=2, low=1, false=0, maybe-false=0
+
+| Finding | Verdict | Route | Evidence |
+| --- | --- | --- | --- |
+| `apps/web/src/components/sla/sla-settings-view.tsx` — `minuteToTime(1440)` returns `'24:00'`, invalid for native `<input type="time">` | `medium` | `patch` | Confirmed: browsers sanitize `'24:00'` to empty string, triggering `"End time must be after start time."` and disabling Save. Clamped to `1439` (`'23:59'`) in `minuteToTime`. |
+| `apps/api/src/modules/work-orders/infrastructure/prisma-work-order.repository.ts` — `loadBusinessCalendar()` runs inside `$transaction` using root `PrismaService` | `medium` | `patch` | Confirmed: held a second DB pool connection while `tx` was open in `createWithHistory` and `updateWithHistory`. Moved `const calendar = await this.loadBusinessCalendar();` before `this.prisma.$transaction(...)`. |
+| `apps/web/src/components/sla/sla-settings-view.tsx` — `Calendar` `SelectTrigger` missing `aria-label` (desktop) and `id`/`htmlFor` (mobile) | `low` | `patch` | Confirmed: violated `EXPERIENCE.md` accessibility floor for clear labels on all select inputs. Added `aria-label` on desktop trigger and paired `htmlFor`/`id` on mobile. |
+
+*(Pre-review self-check also removed a duplicate *"Changing priority does not reset SLA targets."* helper line accidentally placed beneath `<select id="assign-tech">` in `work-order-detail.tsx`.)*
 
 ## Design Notes
 

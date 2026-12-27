@@ -187,6 +187,10 @@ export const slaSnapshotDtoSchema = z.object({
   remainingWorkingMinutes: z.number().int().optional(),
   responseAtRiskAt: z.string().optional(),
   resolutionAtRiskAt: z.string().optional(),
+  responseAtRiskNotifiedAt: z.string().nullable().optional(),
+  responseBreachedNotifiedAt: z.string().nullable().optional(),
+  resolutionAtRiskNotifiedAt: z.string().nullable().optional(),
+  resolutionBreachedNotifiedAt: z.string().nullable().optional(),
 });
 export type SlaSnapshotDto = z.infer<typeof slaSnapshotDtoSchema>;
 

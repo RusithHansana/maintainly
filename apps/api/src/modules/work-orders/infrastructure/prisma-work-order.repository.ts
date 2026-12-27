@@ -9,15 +9,18 @@ import {
   type WorkOrderDetailDto,
   type WorkOrderSummaryDto,
 } from '@maintainly/contracts';
-import type {
-  AssetStatus,
+import {
   CalendarKind,
-  Priority,
-  WorkOrderSource,
-  WorkOrderStatus,
+  type AssetStatus,
+  type Priority,
+  type WorkOrderSource,
+  type WorkOrderStatus,
 } from '@maintainly/contracts/enums';
 import type { Prisma } from '../../../generated/prisma/client';
+import { Clock } from '../../../shared/domain/clock.port';
 import { PrismaService } from '../../../shared/infrastructure/prisma.service';
+import { SlaConfigRepository } from '../../sla/application/ports/sla-config.repository';
+import { BusinessCalendar } from '../../sla/domain/business-calendar';
 import {
   WorkOrderRepository,
   type AddCommentInput,
@@ -135,7 +138,31 @@ function buildLocationBreadcrumb(location: LocationWithParents): string {
 type SummaryRow = Prisma.WorkOrderGetPayload<{ include: typeof SUMMARY_INCLUDE }>;
 type DetailRow = Prisma.WorkOrderGetPayload<{ include: typeof DETAIL_INCLUDE }>;
 
-function toSummaryDto(row: SummaryRow): WorkOrderSummaryDto {
+function toSummaryDto(
+  row: SummaryRow,
+  calendar: BusinessCalendar | null,
+  now: Date,
+): WorkOrderSummaryDto {
+  const evaluation =
+    calendar !== null
+      ? calendar.evaluateStatus(
+          {
+            slaCalendar: row.slaCalendar as CalendarKind,
+            responseTargetMinutes: row.responseTargetMinutes,
+            resolutionTargetMinutes: row.resolutionTargetMinutes,
+            atRiskThresholdPercent: row.atRiskThresholdPercent,
+            responseDueAt: row.responseDueAt,
+            resolutionDueAt: row.resolutionDueAt,
+            respondedAt: row.respondedAt,
+            resolvedAt: row.resolvedAt,
+            holdStartedAt: row.holdStartedAt,
+            pausedWorkingMinutes: row.pausedWorkingMinutes,
+          },
+          row.status as WorkOrderStatus,
+          now,
+        )
+      : null;
+
   return {
     id: row.id,
     number: row.number,
@@ -187,6 +214,19 @@ function toSummaryDto(row: SummaryRow): WorkOrderSummaryDto {
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
       holdStartedAt: row.holdStartedAt?.toISOString() ?? null,
       pausedWorkingMinutes: row.pausedWorkingMinutes,
+      ...(evaluation
+        ? {
+            status: evaluation.status,
+            responseStatus: evaluation.responseStatus,
+            remainingWorkingMinutes: evaluation.remainingWorkingMinutes,
+            responseAtRiskAt: evaluation.responseAtRiskAt.toISOString(),
+            resolutionAtRiskAt: evaluation.resolutionAtRiskAt.toISOString(),
+          }
+        : {}),
+      responseAtRiskNotifiedAt: row.responseAtRiskNotifiedAt?.toISOString() ?? null,
+      responseBreachedNotifiedAt: row.responseBreachedNotifiedAt?.toISOString() ?? null,
+      resolutionAtRiskNotifiedAt: row.resolutionAtRiskNotifiedAt?.toISOString() ?? null,
+      resolutionBreachedNotifiedAt: row.resolutionBreachedNotifiedAt?.toISOString() ?? null,
     },
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -261,9 +301,11 @@ function toAttachmentDto(row: {
 function toDetailDto(
   row: DetailRow,
   actorNames: ReadonlyMap<string, string>,
+  calendar: BusinessCalendar | null,
+  now: Date,
 ): WorkOrderDetailDto {
   return {
-    ...toSummaryDto(row),
+    ...toSummaryDto(row, calendar, now),
     description: row.description,
     holdReason: row.holdReason,
     completionNotes: row.completionNotes,
@@ -284,7 +326,11 @@ function toDetailDto(
 
 @Injectable()
 export class PrismaWorkOrderRepository extends WorkOrderRepository {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly slaConfig: SlaConfigRepository,
+    private readonly clock: Clock,
+  ) {
     super();
   }
 
@@ -346,8 +392,11 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
       include: DETAIL_INCLUDE,
     });
     if (!row) return null;
-    const actorNames = await this.loadActorNames(this.prisma, row.history);
-    return toDetailDto(row, actorNames);
+    const [actorNames, calendar] = await Promise.all([
+      this.loadActorNames(this.prisma, row.history),
+      this.loadBusinessCalendar(),
+    ]);
+    return toDetailDto(row, actorNames, calendar, this.clock.now());
   }
 
   async list(
@@ -378,7 +427,7 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
     }
 
     const skip = (filter.page - 1) * filter.pageSize;
-    const [rows, total] = await Promise.all([
+    const [rows, total, calendar] = await Promise.all([
       this.prisma.workOrder.findMany({
         where,
         include: SUMMARY_INCLUDE,
@@ -387,10 +436,12 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
         take: filter.pageSize,
       }),
       this.prisma.workOrder.count({ where }),
+      this.loadBusinessCalendar(),
     ]);
+    const now = this.clock.now();
 
     return {
-      items: rows.map(toSummaryDto),
+      items: rows.map((row) => toSummaryDto(row, calendar, now)),
       total,
       page: filter.page,
       pageSize: filter.pageSize,
@@ -401,6 +452,7 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
     workOrder: WorkOrder,
     historyEntry: StatusHistoryWriteEntry,
   ): Promise<WorkOrderDetailDto> {
+    const calendar = await this.loadBusinessCalendar();
     return this.prisma.$transaction(async (tx) => {
       const sla = workOrder.sla;
       await tx.workOrder.create({
@@ -448,13 +500,14 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
         include: DETAIL_INCLUDE,
       });
       const actorNames = await this.loadActorNames(tx, created.history);
-      return toDetailDto(created, actorNames);
+      return toDetailDto(created, actorNames, calendar, this.clock.now());
     });
   }
 
   async updateWithHistory(
     input: UpdateWorkOrderWithHistoryInput,
   ): Promise<WorkOrderDetailDto> {
+    const calendar = await this.loadBusinessCalendar();
     return this.prisma.$transaction(async (tx) => {
       const data: Prisma.WorkOrderUncheckedUpdateManyInput = {
         status: input.data.status,
@@ -519,7 +572,7 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
         include: DETAIL_INCLUDE,
       });
       const actorNames = await this.loadActorNames(tx, row.history);
-      return toDetailDto(row, actorNames);
+      return toDetailDto(row, actorNames, calendar, this.clock.now());
     });
   }
 
@@ -633,6 +686,14 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
     if (deleted.count === 0) {
       throw new AttachmentNotFoundError(attachmentId);
     }
+  }
+
+  private async loadBusinessCalendar(): Promise<BusinessCalendar | null> {
+    const setting = await this.slaConfig.findCalendar();
+    if (!setting) {
+      return null;
+    }
+    return new BusinessCalendar(setting, CalendarKind.BUSINESS_HOURS);
   }
 
   private async loadActorNames(
