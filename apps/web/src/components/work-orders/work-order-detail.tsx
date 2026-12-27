@@ -10,7 +10,13 @@ import {
   type CommentDto,
   type WorkOrderDetailDto,
 } from '@maintainly/contracts';
-import { Priority, Role, WorkOrderStatus } from '@maintainly/contracts/enums';
+import {
+  CalendarKind,
+  Priority,
+  Role,
+  SlaStatus,
+  WorkOrderStatus,
+} from '@maintainly/contracts/enums';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -49,8 +55,10 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
+  formatSlaDuration,
   PRIORITY_LABEL,
   PriorityPill,
+  SlaClockBadge,
   SlaPill,
   STATUS_LABEL,
   StatusPill,
@@ -1449,19 +1457,159 @@ export function WorkOrderDetail({
                 </div>
               </div>
 
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-                  <Clock className="h-3.5 w-3.5" />
-                  SLA Due Dates
-                </div>
-                <div className="mt-1 space-y-1 text-xs text-text-secondary">
-                  <div>
-                    Response: <span className="font-mono">{formatDateTime(order.sla.responseDueAt)}</span>
+              <div className="space-y-2.5 border-t border-border-subtle pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+                    <Clock className="h-3.5 w-3.5 text-primary" />
+                    SLA Clocks
                   </div>
-                  <div>
-                    Resolution: <span className="font-mono">{formatDateTime(order.sla.resolutionDueAt)}</span>
+                  <span className="inline-flex items-center rounded-full border border-border-default bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-text-primary">
+                    {order.sla.slaCalendar === CalendarKind.ALWAYS_ON
+                      ? '24×7'
+                      : 'Business Hours'}
+                  </span>
+                </div>
+                <div className="text-[11px] text-text-muted">
+                  Locked at creation
+                </div>
+
+                {/* Response SLA row */}
+                <div className="rounded-md border border-border-subtle bg-canvas/60 px-2.5 py-2 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-text-primary">
+                      Response
+                    </span>
+                    <SlaClockBadge status={order.sla.responseStatus} />
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-text-secondary">
+                    <span>
+                      Target:{' '}
+                      <span className="font-mono font-semibold tabular-nums">
+                        {formatSlaDuration(order.sla.responseTargetMinutes)}
+                      </span>
+                    </span>
+                    <span>
+                      Due:{' '}
+                      <span className="font-mono tabular-nums">
+                        {formatDateTime(order.sla.responseDueAt)}
+                      </span>
+                    </span>
+                    {order.sla.respondedAt && (
+                      <span>
+                        Responded{' '}
+                        <span className="font-mono tabular-nums">
+                          {formatDateTime(order.sla.respondedAt)}
+                        </span>
+                      </span>
+                    )}
                   </div>
                 </div>
+
+                {/* Resolution SLA row */}
+                <div className="rounded-md border border-border-subtle bg-canvas/60 px-2.5 py-2 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-text-primary">
+                      Resolution
+                    </span>
+                    <SlaClockBadge
+                      status={order.sla.status}
+                      label={(() => {
+                        const isTerminalResolved =
+                          order.status === WorkOrderStatus.COMPLETED ||
+                          order.status === WorkOrderStatus.VERIFIED;
+                        if (
+                          isTerminalResolved &&
+                          order.sla.status === SlaStatus.BREACHED
+                        ) {
+                          return 'Breached · Late';
+                        }
+                        if (
+                          (order.sla.status === SlaStatus.ON_TRACK ||
+                            order.sla.status === SlaStatus.AT_RISK ||
+                            order.sla.status === SlaStatus.BREACHED) &&
+                          typeof order.sla.remainingWorkingMinutes === 'number'
+                        ) {
+                          const prefix =
+                            order.sla.status === SlaStatus.ON_TRACK
+                              ? 'On Track'
+                              : order.sla.status === SlaStatus.AT_RISK
+                                ? 'At Risk'
+                                : 'Breached';
+                          return `${prefix} · ${formatSlaDuration(order.sla.remainingWorkingMinutes)}`;
+                        }
+                        return undefined;
+                      })()}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-text-secondary">
+                    <span>
+                      Target:{' '}
+                      <span className="font-mono font-semibold tabular-nums">
+                        {formatSlaDuration(order.sla.resolutionTargetMinutes)}
+                      </span>
+                    </span>
+                    <span>
+                      Due:{' '}
+                      <span className="font-mono tabular-nums">
+                        {formatDateTime(order.sla.resolutionDueAt)}
+                      </span>
+                    </span>
+                    {order.sla.resolvedAt && (
+                      <span>
+                        Resolved{' '}
+                        <span className="font-mono tabular-nums">
+                          {formatDateTime(order.sla.resolvedAt)}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {(order.sla.pausedWorkingMinutes > 0 ||
+                  order.status === WorkOrderStatus.ON_HOLD) && (
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-canvas/60 px-2.5 py-1.5 text-[11px]">
+                    <span className="text-text-secondary">
+                      Paused time excluded
+                    </span>
+                    <span className="font-mono font-semibold text-text-primary tabular-nums">
+                      {formatSlaDuration(order.sla.pausedWorkingMinutes)}
+                    </span>
+                  </div>
+                )}
+
+                {(() => {
+                  const alerts: string[] = [];
+                  if (order.sla.responseAtRiskNotifiedAt) {
+                    alerts.push(
+                      `Response at-risk alert sent · ${formatDateTime(order.sla.responseAtRiskNotifiedAt)}`,
+                    );
+                  }
+                  if (order.sla.responseBreachedNotifiedAt) {
+                    alerts.push(
+                      `Response breach alert sent · ${formatDateTime(order.sla.responseBreachedNotifiedAt)}`,
+                    );
+                  }
+                  if (order.sla.resolutionAtRiskNotifiedAt) {
+                    alerts.push(
+                      `At-risk alert sent · ${formatDateTime(order.sla.resolutionAtRiskNotifiedAt)}`,
+                    );
+                  }
+                  if (order.sla.resolutionBreachedNotifiedAt) {
+                    alerts.push(
+                      `Breach alert sent · ${formatDateTime(order.sla.resolutionBreachedNotifiedAt)}`,
+                    );
+                  }
+                  if (alerts.length === 0) return null;
+                  return (
+                    <div className="space-y-0.5 text-[11px] text-text-muted">
+                      {alerts.map((msg) => (
+                        <div key={msg} className="font-mono tabular-nums">
+                          {msg}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             </CardContent>
           </Card>
@@ -1514,6 +1662,9 @@ export function WorkOrderDetail({
                   </option>
                 ))}
               </select>
+              <p className="text-xs text-text-muted">
+                Changing priority does not reset SLA targets.
+              </p>
             </div>
 
             <div className="space-y-1.5">

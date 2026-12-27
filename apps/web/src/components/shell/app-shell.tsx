@@ -5,6 +5,7 @@ import { Role } from '@maintainly/contracts/enums';
 import {
   Building2,
   ClipboardList,
+  Clock,
   LayoutDashboard,
   LogOut,
   Users,
@@ -33,6 +34,9 @@ function getNavItems(role: Role): NavItem[] {
   }
   if (role === Role.ADMIN) {
     items.push({ href: '/admin/users', label: 'Users', icon: Users });
+  }
+  if (role === Role.MANAGER || role === Role.ADMIN) {
+    items.push({ href: '/admin/sla', label: 'SLA', icon: Clock });
   }
   return items;
 }

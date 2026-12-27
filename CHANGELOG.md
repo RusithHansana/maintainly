@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **SLA settings API, `/admin/sla` UI, and server-computed SLA badges (Epic 3, Story 3.2):**
+  - Extended `slaSnapshotDtoSchema` with optional nullable alert-sent timestamps (`responseAtRiskNotifiedAt`, `responseBreachedNotifiedAt`, `resolutionAtRiskNotifiedAt`, `resolutionBreachedNotifiedAt`).
+  - Added `findAllPolicies`, `upsertPolicy`, and `upsertCalendar` on `SlaConfigRepository` / `PrismaSlaConfigRepository`, plus `ListSlaPoliciesUseCase`, `UpdateSlaPolicyUseCase`, `GetBusinessCalendarUseCase`, `UpdateBusinessCalendarUseCase` (Luxon IANA timezone validation), and `SlaController` (`GET`/`PUT /sla/policies` and `/sla/calendar`, `ADMIN`/`MANAGER` reads, `ADMIN`-only writes).
+  - Enriched `PrismaWorkOrderRepository` DTO mapping with server-computed SLA status fields via `BusinessCalendar.evaluateStatus` (loading the calendar once per query) and alert-sent timestamps (`AD-17`).
+  - Added Next.js BFF proxy routes (`/api/sla/policies`, `/api/sla/policies/[priority]`, `/api/sla/calendar`), moved the strict `ADMIN` guard from `/admin/layout.tsx` to `/admin/users/layout.tsx`, added the `SLA` (`/admin/sla`) nav item for `ADMIN`/`MANAGER`, and built `/admin/sla` with read-only Manager mode, `44px` mobile touch targets, inline validation, and draft preservation on error.
+  - Updated `SlaPill` to render strictly from server-computed SLA fields (with `Pending` fallback when absent), upgraded `/work-orders/[id]` with the dual **SLA Clocks** card, and added *"Changing priority does not reset SLA targets."* under the triage priority selector (`AD-16`).
+  - Added `apps/api/test/sla.e2e-spec.ts` covering RBAC, invalid calendar/policy `400` responses, snapshot isolation (`INV-7`), and server-computed SLA fields on work order responses.
 - **Pure-domain `BusinessCalendar`, async `SlaClockPort` wiring, and SLA seed defaults (Epic 3, Story 3.1):**
   - Added `SlaStatus` enum, `packages/contracts/src/sla.ts` Zod schemas/DTOs (`slaPolicySchema`, `updateSlaPolicyRequestSchema`, `businessCalendarSettingSchema`, `updateBusinessCalendarRequestSchema`, `slaAtRiskEventSchema`, `slaBreachedEventSchema`), and optional server-computed status fields on `slaSnapshotDtoSchema` (`status`, `responseStatus`, `remainingWorkingMinutes`, `responseAtRiskAt`, `resolutionAtRiskAt`).
   - Added `luxon` / `@types/luxon` to `apps/api` and implemented pure-domain `BusinessCalendar` (`addWorkingMinutes`, `subtractWorkingMinutes`, `workingMinutesBetween`, `evaluateStatus`) handling nights, weekends, DST spring-forward/fall-back transitions, and non-positive interval guards (`INV-1`, `INV-2`).
