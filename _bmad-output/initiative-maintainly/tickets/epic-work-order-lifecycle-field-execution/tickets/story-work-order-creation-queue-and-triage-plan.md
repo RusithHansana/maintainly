@@ -3,7 +3,7 @@ title: 'Work order creation, role-scoped queue, and triage/assignment'
 type: feature
 ticket: '1'
 created: '2026-12-26'
-status: built
+status: done
 baseline_revision: '0505a5f22bf24474bfe515551970d5c3055ae15f'
 route: full
 route_source: auto

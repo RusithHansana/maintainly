@@ -3,7 +3,7 @@ title: 'Comments and S3-proxied photo attachments with retry'
 type: feature
 ticket: '3'
 created: '2026-12-26'
-status: built
+status: done
 baseline_revision: '4f2867a412864cf18cc69ceec0ce1085b643e31e'
 route: full
 route_source: auto

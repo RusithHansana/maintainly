@@ -3,7 +3,7 @@ title: 'Field execution lifecycle, checklist gate, and optimistic concurrency'
 type: feature
 ticket: '2'
 created: '2026-12-26'
-status: built
+status: done
 baseline_revision: 'c005260c04da12f9fd6b8e3596f82a336e05f543'
 route: full
 route_source: auto

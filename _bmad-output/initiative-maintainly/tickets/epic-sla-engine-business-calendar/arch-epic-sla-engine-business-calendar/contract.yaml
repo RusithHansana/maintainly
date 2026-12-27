@@ -1,0 +1,81 @@
+name: maintainly-sla-engine
+version: 1.0.0
+status: final
+epic: epic-sla-engine-business-calendar
+owner: sla
+consumers:
+  - work-orders
+  - maintenance (E04)
+  - notifications (E05)
+  - apps/web
+
+rest:
+  basePath: /sla
+  auth: JwtAuthGuard + RolesGuard (httpOnly cookie via apps/web BFF /api/sla/*)
+  endpoints:
+    - method: GET
+      path: /sla/policies
+      roles: [ADMIN, MANAGER]
+      response: SlaPolicyDto[]
+    - method: PUT
+      path: /sla/policies/:priority
+      roles: [ADMIN]
+      params:
+        priority: Priority (CRITICAL | HIGH | MEDIUM | LOW)
+      body: UpdateSlaPolicyRequest
+      response: SlaPolicyDto
+      notes: Does not mutate existing WorkOrder SLA snapshots (INV-7, AD-16).
+    - method: GET
+      path: /sla/calendar
+      roles: [ADMIN, MANAGER]
+      response: BusinessCalendarSettingDto
+    - method: PUT
+      path: /sla/calendar
+      roles: [ADMIN]
+      body: UpdateBusinessCalendarRequest
+      response: BusinessCalendarSettingDto
+      notes: Singleton id=1; validates IANA timeZone via Luxon and endMinute > startMinute.
+
+events:
+  transport: "@nestjs/event-emitter (after-commit, AD-8)"
+  definitions:
+    - name: sla.at-risk
+      payload:
+        workOrderId: uuid
+        number: integer
+        kind: RESPONSE | RESOLUTION
+        priority: Priority
+        dueAt: iso-8601 string
+        assigneeId: uuid | null
+        requesterId: uuid | null
+        occurredAt: iso-8601 string
+      idempotency: Conditional updateMany where responseAtRiskNotifiedAt / resolutionAtRiskNotifiedAt is null (AD-19).
+    - name: sla.breached
+      payload:
+        workOrderId: uuid
+        number: integer
+        kind: RESPONSE | RESOLUTION
+        priority: Priority
+        dueAt: iso-8601 string
+        assigneeId: uuid | null
+        requesterId: uuid | null
+        occurredAt: iso-8601 string
+      idempotency: Conditional updateMany where responseBreachedNotifiedAt / resolutionBreachedNotifiedAt is null (AD-19).
+
+extensions:
+  SlaSnapshotDto:
+    addedFields:
+      status: ON_TRACK | AT_RISK | BREACHED | ON_HOLD | MET | CANCELLED
+      responseStatus: ON_TRACK | AT_RISK | BREACHED | ON_HOLD | MET | CANCELLED
+      remainingWorkingMinutes: integer
+      responseAtRiskAt: iso-8601 string
+      resolutionAtRiskAt: iso-8601 string
+  SlaClockPort:
+    mode: async (Promise<SlaSnapshot>)
+    methods:
+      - computeInitialSnapshot(priority, createdAt)
+      - onStarted(snapshot, startedAt)
+      - onHeld(snapshot, heldAt)
+      - onResumed(snapshot, resumedAt)
+      - onCompleted(snapshot, completedAt)
+      - onRejected(snapshot, rejectedAt)
