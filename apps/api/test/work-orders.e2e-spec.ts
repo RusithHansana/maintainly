@@ -523,4 +523,117 @@ describe('WorkOrdersController (e2e)', () => {
 
     emitSpy.mockRestore();
   });
+
+  it('supports scoped immutable comments and attachment validation/upload/download/delete without bumping version', async () => {
+    const createRes = await request(app.getHttpServer())
+      .post('/work-orders')
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .send({
+        title: `Comments & photos ${runId}`,
+        description: 'Testing comments and attachments',
+        locationId,
+        assetId: activeAssetId,
+        categoryId,
+      })
+      .expect(201);
+
+    const woId = createRes.body.id as string;
+    createdWorkOrderIds.push(woId);
+    const initialVersion = createRes.body.version as number;
+
+    // 1. Blank comment rejected
+    await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/comments`)
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .send({ body: '   ' })
+      .expect(400);
+
+    // 2. Out-of-scope comment rejected
+    await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/comments`)
+      .set('Authorization', `Bearer ${tokens.requester2}`)
+      .send({ body: 'Should be forbidden' })
+      .expect(403);
+
+    // 3. Valid comment returns 201 and keeps version unchanged
+    const commentRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/comments`)
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .send({ body: '  Observed steady drip.  ' })
+      .expect(201);
+    expect(commentRes.body.body).toBe('Observed steady drip.');
+    expect(commentRes.body.author.id).toBe(userIds.requester1);
+
+    const afterComment = await request(app.getHttpServer())
+      .get(`/work-orders/${woId}`)
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .expect(200);
+    expect(afterComment.body.version).toBe(initialVersion);
+    expect(afterComment.body.comments).toHaveLength(1);
+
+    // 4. Unsupported MIME type returns 400
+    await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/attachments`)
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .attach('file', Buffer.from('%PDF-1.4'), {
+        filename: 'manual.pdf',
+        contentType: 'application/pdf',
+      })
+      .expect(400);
+
+    // 5. Over 10 MB returns 400
+    await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/attachments`)
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .attach('file', Buffer.alloc(11 * 1024 * 1024, 1), {
+        filename: 'too-large.jpg',
+        contentType: 'image/jpeg',
+      })
+      .expect(400);
+
+    // 6. Valid image upload -> 201, download -> 200 with headers, delete -> 204
+    const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const uploadRes = await request(app.getHttpServer())
+      .post(`/work-orders/${woId}/attachments`)
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .attach('file', pngBytes, {
+        filename: 'leak.png',
+        contentType: 'image/png',
+      })
+      .expect(201);
+
+    const attachmentId = uploadRes.body.id as string;
+    expect(uploadRes.body.downloadUrl).toBe(
+      `/work-orders/${woId}/attachments/${attachmentId}`,
+    );
+
+    const downloadRes = await request(app.getHttpServer())
+      .get(`/work-orders/${woId}/attachments/${attachmentId}`)
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .expect(200);
+    expect(downloadRes.headers['content-type']).toContain('image/png');
+    expect(downloadRes.headers['cache-control']).toBe('private, max-age=300');
+
+    await request(app.getHttpServer())
+      .get(`/work-orders/${woId}/attachments/${attachmentId}`)
+      .set('Authorization', `Bearer ${tokens.requester2}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete(`/work-orders/${woId}/attachments/${attachmentId}`)
+      .set('Authorization', `Bearer ${tokens.requester2}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete(`/work-orders/${woId}/attachments/${attachmentId}`)
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .expect(204);
+
+    const afterDelete = await request(app.getHttpServer())
+      .get(`/work-orders/${woId}`)
+      .set('Authorization', `Bearer ${tokens.requester1}`)
+      .expect(200);
+    expect(afterDelete.body.version).toBe(initialVersion);
+    expect(afterDelete.body.attachments).toHaveLength(0);
+  });
 });

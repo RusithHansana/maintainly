@@ -105,12 +105,48 @@ export type ToggleChecklistItemRequest = z.infer<
   typeof toggleChecklistItemRequestSchema
 >;
 
+export const ALLOWED_ATTACHMENT_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+export type AllowedAttachmentMimeType =
+  (typeof ALLOWED_ATTACHMENT_MIME_TYPES)[number];
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_ATTACHMENTS_PER_WORK_ORDER = 10;
+
 export const workOrderActorRefSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   email: z.string(),
 });
 export type WorkOrderActorRef = z.infer<typeof workOrderActorRefSchema>;
+
+export const commentSchema = z.object({
+  id: z.uuid(),
+  workOrderId: z.uuid(),
+  author: workOrderActorRefSchema,
+  body: z.string(),
+  createdAt: z.string(),
+});
+export type CommentDto = z.infer<typeof commentSchema>;
+
+export const createCommentRequestSchema = z.object({
+  body: z.string().trim().min(1, 'Comment cannot be empty.').max(2000),
+});
+export type CreateCommentRequest = z.infer<typeof createCommentRequestSchema>;
+
+export const attachmentSchema = z.object({
+  id: z.uuid(),
+  workOrderId: z.uuid(),
+  fileName: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number().int(),
+  uploadedBy: workOrderActorRefSchema,
+  downloadUrl: z.string(),
+  createdAt: z.string(),
+});
+export type AttachmentDto = z.infer<typeof attachmentSchema>;
 
 export const workOrderLocationRefSchema = z.object({
   id: z.uuid(),
@@ -187,6 +223,8 @@ export const workOrderDetailSchema = workOrderSummarySchema.extend({
   completionNotes: z.string().nullable(),
   checklist: z.array(checklistItemSchema),
   history: z.array(workOrderStatusHistoryEntrySchema),
+  comments: z.array(commentSchema),
+  attachments: z.array(attachmentSchema),
 });
 export type WorkOrderDetailDto = z.infer<typeof workOrderDetailSchema>;
 

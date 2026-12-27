@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import {
+  MAX_ATTACHMENTS_PER_WORK_ORDER,
   formatWorkOrderNumber,
+  type AttachmentDto,
   type ChecklistItemDto,
+  type CommentDto,
   type PaginatedWorkOrdersResponseDto,
   type WorkOrderDetailDto,
   type WorkOrderSummaryDto,
@@ -17,12 +20,17 @@ import type { Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../shared/infrastructure/prisma.service';
 import {
   WorkOrderRepository,
+  type AddCommentInput,
+  type AttachmentRecord,
+  type CreateAttachmentInput,
   type ListWorkOrdersFilter,
   type StatusHistoryWriteEntry,
   type UpdateChecklistItemInput,
   type UpdateWorkOrderWithHistoryInput,
 } from '../application/work-order.repository';
 import {
+  AttachmentLimitReachedError,
+  AttachmentNotFoundError,
   ChecklistItemNotFoundError,
   VersionConflictError,
   WorkOrderNotFoundError,
@@ -81,6 +89,30 @@ const DETAIL_INCLUDE = {
   history: {
     orderBy: { createdAt: 'asc' as const },
   },
+  comments: {
+    orderBy: { createdAt: 'asc' as const },
+    include: {
+      author: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+      },
+    },
+  },
+  attachments: {
+    orderBy: { createdAt: 'asc' as const },
+    include: {
+      uploadedBy: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+      },
+    },
+  },
 } as const;
 
 type LocationWithParents = {
@@ -121,28 +153,28 @@ function toSummaryDto(row: SummaryRow): WorkOrderSummaryDto {
     },
     asset: row.asset
       ? {
-          id: row.asset.id,
-          name: row.asset.name,
-          serialNumber: row.asset.serialNumber,
-          status: row.asset.status as AssetStatus,
-        }
+        id: row.asset.id,
+        name: row.asset.name,
+        serialNumber: row.asset.serialNumber,
+        status: row.asset.status as AssetStatus,
+      }
       : null,
     category: row.category
       ? { id: row.category.id, name: row.category.name }
       : null,
     requester: row.requester
       ? {
-          id: row.requester.id,
-          name: row.requester.name,
-          email: row.requester.email,
-        }
+        id: row.requester.id,
+        name: row.requester.name,
+        email: row.requester.email,
+      }
       : null,
     assignee: row.assignee
       ? {
-          id: row.assignee.id,
-          name: row.assignee.name,
-          email: row.assignee.email,
-        }
+        id: row.assignee.id,
+        name: row.assignee.name,
+        email: row.assignee.email,
+      }
       : null,
     sla: {
       slaCalendar: row.slaCalendar as CalendarKind,
@@ -181,6 +213,51 @@ function toChecklistItemDto(item: {
   };
 }
 
+function toCommentDto(row: {
+  id: string;
+  workOrderId: string;
+  body: string;
+  createdAt: Date;
+  author: { id: string; name: string; email: string };
+}): CommentDto {
+  return {
+    id: row.id,
+    workOrderId: row.workOrderId,
+    author: {
+      id: row.author.id,
+      name: row.author.name,
+      email: row.author.email,
+    },
+    body: row.body,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function toAttachmentDto(row: {
+  id: string;
+  workOrderId: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: Date;
+  uploadedBy: { id: string; name: string; email: string };
+}): AttachmentDto {
+  return {
+    id: row.id,
+    workOrderId: row.workOrderId,
+    fileName: row.fileName,
+    contentType: row.contentType,
+    sizeBytes: row.sizeBytes,
+    uploadedBy: {
+      id: row.uploadedBy.id,
+      name: row.uploadedBy.name,
+      email: row.uploadedBy.email,
+    },
+    downloadUrl: `/work-orders/${row.workOrderId}/attachments/${row.id}`,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
 function toDetailDto(
   row: DetailRow,
   actorNames: ReadonlyMap<string, string>,
@@ -200,6 +277,8 @@ function toDetailDto(
       reason: entry.reason,
       createdAt: entry.createdAt.toISOString(),
     })),
+    comments: row.comments.map(toCommentDto),
+    attachments: row.attachments.map(toAttachmentDto),
   };
 }
 
@@ -467,6 +546,93 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
       where: { id: input.itemId },
     });
     return toChecklistItemDto(row);
+  }
+
+  async addComment(input: AddCommentInput): Promise<CommentDto> {
+    const row = await this.prisma.comment.create({
+      data: {
+        workOrderId: input.workOrderId,
+        authorId: input.authorId,
+        body: input.body,
+        createdAt: input.createdAt,
+      },
+      include: {
+        author: {
+          select: { id: true, name: true, email: true },
+        },
+      },
+    });
+    return toCommentDto(row);
+  }
+
+  async countAttachments(workOrderId: string): Promise<number> {
+    return this.prisma.attachment.count({
+      where: { workOrderId },
+    });
+  }
+
+  async createAttachment(input: CreateAttachmentInput): Promise<AttachmentDto> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "WorkOrder" WHERE id = ${input.workOrderId}::uuid FOR UPDATE`;
+
+      const existingCount = await tx.attachment.count({
+        where: { workOrderId: input.workOrderId },
+      });
+      if (existingCount >= MAX_ATTACHMENTS_PER_WORK_ORDER) {
+        throw new AttachmentLimitReachedError(MAX_ATTACHMENTS_PER_WORK_ORDER);
+      }
+
+      const row = await tx.attachment.create({
+        data: {
+          id: input.id,
+          workOrderId: input.workOrderId,
+          uploadedById: input.uploadedById,
+          storageKey: input.storageKey,
+          fileName: input.fileName,
+          contentType: input.contentType,
+          sizeBytes: input.sizeBytes,
+          createdAt: input.createdAt,
+        },
+        include: {
+          uploadedBy: {
+            select: { id: true, name: true, email: true },
+          },
+        },
+      });
+      return toAttachmentDto(row);
+    });
+  }
+
+  async findAttachmentById(
+    workOrderId: string,
+    attachmentId: string,
+  ): Promise<AttachmentRecord | null> {
+    const row = await this.prisma.attachment.findFirst({
+      where: { id: attachmentId, workOrderId },
+    });
+    if (!row) return null;
+    return {
+      id: row.id,
+      workOrderId: row.workOrderId,
+      uploadedById: row.uploadedById,
+      storageKey: row.storageKey,
+      fileName: row.fileName,
+      contentType: row.contentType,
+      sizeBytes: row.sizeBytes,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async deleteAttachment(
+    workOrderId: string,
+    attachmentId: string,
+  ): Promise<void> {
+    const deleted = await this.prisma.attachment.deleteMany({
+      where: { id: attachmentId, workOrderId },
+    });
+    if (deleted.count === 0) {
+      throw new AttachmentNotFoundError(attachmentId);
+    }
   }
 
   private async loadActorNames(

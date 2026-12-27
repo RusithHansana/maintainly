@@ -13,6 +13,7 @@ import {
 } from '@maintainly/contracts/enums';
 import { Clock } from '../../../../shared/domain/clock.port';
 import { NotFoundError, ValidationError } from '../../../../shared/domain/errors';
+import type { FileStorage } from '../../../../shared/domain/file-storage.port';
 import { Asset, Category } from '../../../assets/domain/asset';
 import type { AssetRepository } from '../../../assets/application/ports/asset.repository';
 import type { CategoryRepository } from '../../../assets/application/ports/category.repository';
@@ -22,11 +23,14 @@ import { Location } from '../../../locations/domain/location';
 import type { LocationRepository } from '../../../locations/application/ports/location.repository';
 import {
   AssetRetiredError,
+  AttachmentLimitReachedError,
+  AttachmentNotFoundError,
   ChecklistIncompleteError,
   InvalidWorkOrderTransitionError,
   VersionConflictError,
   WorkOrderForbiddenError,
   WorkOrderNotFoundError,
+  WorkOrderValidationError,
 } from '../../domain/errors';
 import {
   WorkOrder,
@@ -36,10 +40,13 @@ import { WORK_ORDER_EVENTS, type WorkOrderDomainEvent } from '../domain-events';
 import type { SlaClockPort } from '../sla-clock.port';
 import type { WorkOrderEventPublisher } from '../work-order-event-publisher.port';
 import type { WorkOrderRepository } from '../work-order.repository';
+import { AddCommentUseCase } from './add-comment.use-case';
 import { AssignWorkOrderUseCase } from './assign-work-order.use-case';
 import { CancelWorkOrderUseCase } from './cancel-work-order.use-case';
 import { CompleteWorkOrderUseCase } from './complete-work-order.use-case';
 import { CreateWorkOrderUseCase } from './create-work-order.use-case';
+import { DeleteAttachmentUseCase } from './delete-attachment.use-case';
+import { GetAttachmentUseCase } from './get-attachment.use-case';
 import { GetWorkOrderUseCase } from './get-work-order.use-case';
 import { HoldWorkOrderUseCase } from './hold-work-order.use-case';
 import { ListWorkOrdersUseCase } from './list-work-orders.use-case';
@@ -47,6 +54,7 @@ import { RejectWorkOrderUseCase } from './reject-work-order.use-case';
 import { ResumeWorkOrderUseCase } from './resume-work-order.use-case';
 import { StartWorkOrderUseCase } from './start-work-order.use-case';
 import { ToggleChecklistItemUseCase } from './toggle-checklist-item.use-case';
+import { UploadAttachmentUseCase } from './upload-attachment.use-case';
 import { VerifyWorkOrderUseCase } from './verify-work-order.use-case';
 
 const NOW = new Date('2026-12-26T10:00:00.000Z');
@@ -98,6 +106,8 @@ function makeDetail(overrides: Partial<WorkOrderDetailDto> = {}): WorkOrderDetai
     },
     checklist: overrides.checklist ?? [],
     history: [],
+    comments: overrides.comments ?? [],
+    attachments: overrides.attachments ?? [],
     createdAt: NOW.toISOString(),
     updatedAt: NOW.toISOString(),
   };
@@ -863,6 +873,269 @@ describe('Work orders use cases', () => {
         expectedVersion: 5,
       });
       expect(published).toHaveLength(2);
+    });
+  });
+
+  describe('Comments and attachments use cases', () => {
+    it('AddCommentUseCase trims body, checks scope, and appends without version bump', async () => {
+      const addComment = jest.fn().mockResolvedValue({
+        id: 'c-1',
+        workOrderId: 'wo-1',
+        author: { id: 'req-1', name: 'Maya', email: 'maya@example.com' },
+        body: 'Leak is getting worse',
+        createdAt: NOW.toISOString(),
+      });
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ requesterId: 'req-1' })),
+        addComment,
+      } as unknown as WorkOrderRepository;
+
+      const useCase = new AddCommentUseCase(repo, clock);
+      const res = await useCase.execute({
+        workOrderId: 'wo-1',
+        actor: { userId: 'req-1', role: Role.REQUESTER },
+        body: '  Leak is getting worse  ',
+      });
+      expect(res.body).toBe('Leak is getting worse');
+      expect(addComment).toHaveBeenCalledWith({
+        workOrderId: 'wo-1',
+        authorId: 'req-1',
+        body: 'Leak is getting worse',
+        createdAt: NOW,
+      });
+
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          actor: { userId: 'req-2', role: Role.REQUESTER },
+          body: 'Not my order',
+        }),
+      ).rejects.toThrow(WorkOrderForbiddenError);
+
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          body: '   ',
+        }),
+      ).rejects.toThrow(WorkOrderValidationError);
+    });
+
+    it('UploadAttachmentUseCase validates MIME, size, and 10-file cap', async () => {
+      const putObject = jest.fn().mockResolvedValue(undefined);
+      const fileStorage: FileStorage = {
+        putObject,
+        getObject: jest.fn(),
+        deleteObject: jest.fn().mockResolvedValue(undefined),
+      };
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ requesterId: 'req-1' })),
+        countAttachments: jest.fn().mockResolvedValue(0),
+        createAttachment: jest.fn().mockResolvedValue({
+          id: 'att-1',
+          workOrderId: 'wo-1',
+          fileName: 'photo.jpg',
+          contentType: 'image/jpeg',
+          sizeBytes: 4,
+          uploadedBy: { id: 'req-1', name: 'Maya', email: 'maya@example.com' },
+          downloadUrl: '/work-orders/wo-1/attachments/att-1',
+          createdAt: NOW.toISOString(),
+        }),
+      } as unknown as WorkOrderRepository;
+
+      const useCase = new UploadAttachmentUseCase(repo, fileStorage, clock);
+
+      // Invalid MIME
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          file: {
+            originalname: 'doc.pdf',
+            mimetype: 'application/pdf',
+            size: 100,
+            buffer: Buffer.alloc(100),
+          },
+        }),
+      ).rejects.toThrow(WorkOrderValidationError);
+
+      // Exceeds 10 MB
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          file: {
+            originalname: 'huge.jpg',
+            mimetype: 'image/jpeg',
+            size: 11 * 1024 * 1024,
+            buffer: Buffer.alloc(11 * 1024 * 1024),
+          },
+        }),
+      ).rejects.toThrow(WorkOrderValidationError);
+
+      // 10-file cap reached
+      (repo.countAttachments as jest.Mock).mockResolvedValueOnce(10);
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          file: {
+            originalname: 'eleventh.png',
+            mimetype: 'image/png',
+            size: 4,
+            buffer: Buffer.from('test'),
+          },
+        }),
+      ).rejects.toThrow(AttachmentLimitReachedError);
+
+      // Valid upload
+      const ok = await useCase.execute({
+        workOrderId: 'wo-1',
+        actor: { userId: 'req-1', role: Role.REQUESTER },
+        file: {
+          originalname: '../my photo.jpg',
+          mimetype: 'image/jpeg',
+          size: 4,
+          buffer: Buffer.from('test'),
+        },
+      });
+      expect(ok.fileName).toBe('photo.jpg');
+      expect(putObject).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: expect.stringMatching(/^work-orders\/wo-1\/[^/]+-my_photo\.jpg$/),
+          contentType: 'image/jpeg',
+        }),
+      );
+    });
+
+    it('UploadAttachmentUseCase rolls back S3 object if DB insert fails (E02-REQ-14b)', async () => {
+      const putObject = jest.fn().mockResolvedValue(undefined);
+      const deleteObject = jest.fn().mockResolvedValue(undefined);
+      const fileStorage: FileStorage = {
+        putObject,
+        getObject: jest.fn(),
+        deleteObject,
+      };
+      const dbError = new Error('DB insert failed');
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ requesterId: 'req-1' })),
+        countAttachments: jest.fn().mockResolvedValue(0),
+        createAttachment: jest.fn().mockRejectedValue(dbError),
+      } as unknown as WorkOrderRepository;
+
+      const useCase = new UploadAttachmentUseCase(repo, fileStorage, clock);
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+          file: {
+            originalname: 'leak.webp',
+            mimetype: 'image/webp',
+            size: 4,
+            buffer: Buffer.from('webp'),
+          },
+        }),
+      ).rejects.toThrow(dbError);
+
+      const storedKey = (putObject.mock.calls[0][0] as { key: string }).key;
+      expect(deleteObject).toHaveBeenCalledWith(storedKey);
+    });
+
+    it('GetAttachmentUseCase enforces scope and streams stored bytes and MIME type', async () => {
+      const bytes = Buffer.from('png-bytes');
+      const fileStorage: FileStorage = {
+        putObject: jest.fn(),
+        getObject: jest.fn().mockResolvedValue({ body: bytes, contentType: 'image/png' }),
+        deleteObject: jest.fn(),
+      };
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ requesterId: 'req-1' })),
+        findAttachmentById: jest.fn().mockResolvedValue({
+          id: 'att-1',
+          workOrderId: 'wo-1',
+          uploadedById: 'req-1',
+          storageKey: 'work-orders/wo-1/att-1-photo.png',
+          fileName: 'photo.png',
+          contentType: 'image/png',
+          sizeBytes: bytes.length,
+          createdAt: NOW,
+        }),
+      } as unknown as WorkOrderRepository;
+
+      const useCase = new GetAttachmentUseCase(repo, fileStorage);
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          attachmentId: 'att-1',
+          actor: { userId: 'req-2', role: Role.REQUESTER },
+        }),
+      ).rejects.toThrow(WorkOrderForbiddenError);
+
+      const res = await useCase.execute({
+        workOrderId: 'wo-1',
+        attachmentId: 'att-1',
+        actor: { userId: 'req-1', role: Role.REQUESTER },
+      });
+      expect(res.body).toEqual(bytes);
+      expect(res.contentType).toBe('image/png');
+    });
+
+    it('DeleteAttachmentUseCase checks authorization, deletes row then S3 best-effort', async () => {
+      const deleteObject = jest.fn().mockRejectedValue(new Error('S3 glitch'));
+      const fileStorage: FileStorage = {
+        putObject: jest.fn(),
+        getObject: jest.fn(),
+        deleteObject,
+      };
+      const deleteAttachment = jest.fn().mockResolvedValue(undefined);
+      const repo = {
+        findById: jest.fn().mockResolvedValue(makeOrder({ status: WorkOrderStatus.IN_PROGRESS, requesterId: 'req-1' })),
+        findAttachmentById: jest.fn().mockResolvedValue({
+          id: 'att-1',
+          workOrderId: 'wo-1',
+          uploadedById: 'req-1',
+          storageKey: 'work-orders/wo-1/att-1-photo.png',
+          fileName: 'photo.png',
+          contentType: 'image/png',
+          sizeBytes: 10,
+          createdAt: NOW,
+        }),
+        deleteAttachment,
+      } as unknown as WorkOrderRepository;
+
+      const useCase = new DeleteAttachmentUseCase(repo, fileStorage);
+
+      // Out-of-scope actor is forbidden before attachment lookup (prevents probing)
+      (repo.findAttachmentById as jest.Mock).mockClear();
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          attachmentId: 'non-existent-id',
+          actor: { userId: 'req-2', role: Role.REQUESTER },
+        }),
+      ).rejects.toThrow(WorkOrderForbiddenError);
+      expect(repo.findAttachmentById).not.toHaveBeenCalled();
+
+      // Uploader on non-terminal succeeds even if S3 delete fails
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          attachmentId: 'att-1',
+          actor: { userId: 'req-1', role: Role.REQUESTER },
+        }),
+      ).resolves.toBeUndefined();
+      expect(deleteAttachment).toHaveBeenCalledWith('wo-1', 'att-1');
+      expect(deleteObject).toHaveBeenCalledWith('work-orders/wo-1/att-1-photo.png');
+
+      // Missing attachment returns 404
+      (repo.findAttachmentById as jest.Mock).mockResolvedValueOnce(null);
+      await expect(
+        useCase.execute({
+          workOrderId: 'wo-1',
+          attachmentId: 'missing',
+          actor: { userId: 'mgr-1', role: Role.MANAGER },
+        }),
+      ).rejects.toThrow(AttachmentNotFoundError);
     });
   });
 });

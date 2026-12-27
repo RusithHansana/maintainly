@@ -1,9 +1,14 @@
 'use client';
 
-import type {
-  AssignableTechnicianDto,
-  ChecklistItemDto,
-  WorkOrderDetailDto,
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  MAX_ATTACHMENTS_PER_WORK_ORDER,
+  MAX_ATTACHMENT_BYTES,
+  type AssignableTechnicianDto,
+  type AttachmentDto,
+  type ChecklistItemDto,
+  type CommentDto,
+  type WorkOrderDetailDto,
 } from '@maintainly/contracts';
 import { Priority, Role, WorkOrderStatus } from '@maintainly/contracts/enums';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,16 +18,21 @@ import {
   Ban,
   CheckCircle2,
   Clock,
+  ImagePlus,
+  Loader2,
   MapPin,
+  MessageSquare,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
+  Trash2,
   UserCheck,
   Wrench,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ForbiddenNotice } from '@/components/shell/forbidden-notice';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -52,7 +62,23 @@ interface WorkOrderDetailProps {
   role: Role;
 }
 
-type ActiveDialog = 'assign' | 'cancel' | 'hold' | 'reject' | null;
+type ActiveDialog = 'assign' | 'cancel' | 'hold' | 'reject' | 'lightbox' | null;
+
+const ALLOWED_MIME_SET = new Set<string>(ALLOWED_ATTACHMENT_MIME_TYPES);
+
+interface PendingPhotoUpload {
+  id: string;
+  file: File;
+  previewUrl: string;
+  status: 'uploading' | 'error';
+  error: string | null;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 type ApiError = Error & { status?: number; code?: string };
 
@@ -117,6 +143,8 @@ export function WorkOrderDetail({
 
   // Execution & draft state (preserved across 409 VERSION_CONFLICT reloads)
   const [completionNotesDraft, setCompletionNotesDraft] = useState('');
+  const [commentDraft, setCommentDraft] = useState('');
+  const [commentError, setCommentError] = useState<string | null>(null);
   const [versionConflict, setVersionConflict] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [checklistError, setChecklistError] = useState<string | null>(null);
@@ -124,6 +152,27 @@ export function WorkOrderDetail({
     () => new Set(),
   );
   const checklistCardRef = useRef<HTMLDivElement | null>(null);
+
+  // Photos & lightbox state
+  const [lightboxAttachment, setLightboxAttachment] =
+    useState<AttachmentDto | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [pendingUploads, setPendingUploads] = useState<PendingPhotoUpload[]>([]);
+  const [deletingAttachmentIds, setDeletingAttachmentIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const previewUrlsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const urls = previewUrlsRef.current;
+    return () => {
+      for (const url of urls) {
+        URL.revokeObjectURL(url);
+      }
+      urls.clear();
+    };
+  }, []);
 
   const queryKey = ['work-order', workOrderId];
 
@@ -485,6 +534,193 @@ export function WorkOrderDetail({
     },
   });
 
+  const addCommentMutation = useMutation({
+    mutationFn: async () => {
+      const trimmed = commentDraft.trim();
+      if (!trimmed) throw new Error('Comment cannot be empty.');
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/comments`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ body: trimmed }),
+        },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Could not post comment.');
+      }
+      return (await res.json()) as CommentDto;
+    },
+    onSuccess: (createdComment) => {
+      queryClient.setQueryData<WorkOrderDetailDto>(queryKey, (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          comments: [...prev.comments, createdComment],
+        };
+      });
+      setCommentDraft('');
+      setCommentError(null);
+    },
+    onError: (err: ApiError) => {
+      setCommentError(err.message);
+    },
+  });
+
+  const deleteAttachmentMutation = useMutation({
+    mutationFn: async (attachmentId: string) => {
+      setPhotoError(null);
+      setDeletingAttachmentIds((prev) => {
+        const next = new Set(prev);
+        next.add(attachmentId);
+        return next;
+      });
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/attachments/${encodeURIComponent(attachmentId)}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Could not delete photo.');
+      }
+      return attachmentId;
+    },
+    onSuccess: (deletedId) => {
+      queryClient.setQueryData<WorkOrderDetailDto>(queryKey, (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          attachments: prev.attachments.filter((att) => att.id !== deletedId),
+        };
+      });
+      if (lightboxAttachment?.id === deletedId) {
+        setActiveDialog(null);
+        setLightboxAttachment(null);
+      }
+    },
+    onError: (err: ApiError) => {
+      setPhotoError(err.message);
+    },
+    onSettled: (_data, _error, attachmentId) => {
+      setDeletingAttachmentIds((prev) => {
+        const next = new Set(prev);
+        next.delete(attachmentId);
+        return next;
+      });
+    },
+  });
+
+  const uploadSinglePendingPhoto = async (item: PendingPhotoUpload) => {
+    setPendingUploads((prev) =>
+      prev.map((p) =>
+        p.id === item.id ? { ...p, status: 'uploading', error: null } : p,
+      ),
+    );
+    try {
+      const formData = new FormData();
+      formData.append('file', item.file);
+      const res = await fetch(
+        `/api/work-orders/${encodeURIComponent(workOrderId)}/attachments`,
+        { method: 'POST', body: formData },
+      );
+      if (!res.ok) {
+        throw await readApiError(res, 'Upload failed. Please retry.');
+      }
+      const created = (await res.json()) as AttachmentDto;
+      queryClient.setQueryData<WorkOrderDetailDto>(queryKey, (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          attachments: [...prev.attachments, created],
+        };
+      });
+      URL.revokeObjectURL(item.previewUrl);
+      previewUrlsRef.current.delete(item.previewUrl);
+      setPendingUploads((prev) => prev.filter((p) => p.id !== item.id));
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Upload failed. Please retry.';
+      setPendingUploads((prev) =>
+        prev.map((p) =>
+          p.id === item.id ? { ...p, status: 'error', error: message } : p,
+        ),
+      );
+    }
+  };
+
+  const handlePhotoFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (selected.length === 0 || !order) return;
+
+    setPhotoError(null);
+    const currentCount = order.attachments.length + pendingUploads.length;
+    const remainingSlots = MAX_ATTACHMENTS_PER_WORK_ORDER - currentCount;
+    if (remainingSlots <= 0) {
+      setPhotoError(
+        `A work order can have at most ${MAX_ATTACHMENTS_PER_WORK_ORDER} photo attachments.`,
+      );
+      return;
+    }
+
+    const errors: string[] = [];
+    const additions: PendingPhotoUpload[] = [];
+
+    for (const file of selected) {
+      if (additions.length >= remainingSlots) {
+        errors.push(
+          `Only ${MAX_ATTACHMENTS_PER_WORK_ORDER} photos can be attached per work order.`,
+        );
+        break;
+      }
+      if (!ALLOWED_MIME_SET.has(file.type)) {
+        errors.push(
+          `${file.name}: Only JPEG, PNG, and WebP images are supported.`,
+        );
+        continue;
+      }
+      if (file.size <= 0) {
+        errors.push(`${file.name}: File cannot be empty.`);
+        continue;
+      }
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        errors.push(`${file.name}: Exceeds the 10 MB size limit.`);
+        continue;
+      }
+      const previewUrl = URL.createObjectURL(file);
+      previewUrlsRef.current.add(previewUrl);
+      additions.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        file,
+        previewUrl,
+        status: 'uploading',
+        error: null,
+      });
+    }
+
+    if (errors.length > 0) {
+      setPhotoError(errors.join(' '));
+    }
+    if (additions.length > 0) {
+      setPendingUploads((prev) => [...prev, ...additions]);
+      void (async () => {
+        for (const item of additions) {
+          await uploadSinglePendingPhoto(item);
+        }
+      })();
+    }
+  };
+
+  const dismissPendingUpload = (id: string) => {
+    setPendingUploads((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl);
+        previewUrlsRef.current.delete(target.previewUrl);
+      }
+      return prev.filter((p) => p.id !== id);
+    });
+  };
+
   if (isLoading) {
     return (
       <div className="mx-auto max-w-4xl space-y-4">
@@ -555,6 +791,14 @@ export function WorkOrderDetail({
       (role === Role.REQUESTER &&
         order.status === WorkOrderStatus.NEW &&
         order.requester?.id === userId));
+
+  const canDeleteAttachment = (att: AttachmentDto) =>
+    canManage || (att.uploadedBy.id === userId && !terminal);
+
+  const openLightbox = (att: AttachmentDto) => {
+    setLightboxAttachment(att);
+    setActiveDialog('lightbox');
+  };
 
   const hasAnyAction =
     canStart ||
@@ -871,6 +1115,239 @@ export function WorkOrderDetail({
               </CardContent>
             </Card>
           )}
+
+          {/* Photos & Attachments */}
+          <Card data-testid="photos-card">
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+              <CardTitle>
+                Photos ({order.attachments.length}/{MAX_ATTACHMENTS_PER_WORK_ORDER})
+              </CardTitle>
+              <div>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept={ALLOWED_ATTACHMENT_MIME_TYPES.join(',')}
+                  multiple
+                  disabled={
+                    order.attachments.length + pendingUploads.length >=
+                    MAX_ATTACHMENTS_PER_WORK_ORDER
+                  }
+                  onChange={handlePhotoFilesSelected}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    order.attachments.length + pendingUploads.length >=
+                    MAX_ATTACHMENTS_PER_WORK_ORDER
+                  }
+                  onClick={() => photoInputRef.current?.click()}
+                  className="h-11"
+                >
+                  <ImagePlus className="h-4 w-4" />
+                  Add photos
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {photoError && (
+                <Alert
+                  variant="destructive"
+                  className="bg-sla-breach-bg border-sla-breach-border text-sla-breach-text"
+                >
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{photoError}</AlertDescription>
+                </Alert>
+              )}
+
+              {order.attachments.length === 0 && pendingUploads.length === 0 ? (
+                <p className="text-sm text-text-muted">No photos attached.</p>
+              ) : (
+                <div
+                  className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+                  data-testid="attachments-grid"
+                >
+                  {order.attachments.map((att) => (
+                    <div
+                      key={att.id}
+                      className="overflow-hidden rounded-lg border border-border-default bg-surface-card"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openLightbox(att)}
+                        className="block h-28 w-full overflow-hidden bg-surface-muted focus-visible:outline-2 focus-visible:outline-primary"
+                        aria-label={`Preview ${att.fileName}`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`/api${att.downloadUrl}`}
+                          alt={att.fileName}
+                          className="h-full w-full object-cover transition-transform hover:scale-105"
+                        />
+                      </button>
+                      <div className="flex items-center justify-between gap-2 p-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-text-primary">
+                            {att.fileName}
+                          </p>
+                          <p className="text-[11px] text-text-muted">
+                            {formatBytes(att.sizeBytes)}
+                          </p>
+                        </div>
+                        {canDeleteAttachment(att) && (
+                          <button
+                            type="button"
+                            disabled={deletingAttachmentIds.has(att.id)}
+                            onClick={() => deleteAttachmentMutation.mutate(att.id)}
+                            aria-label={`Delete ${att.fileName}`}
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-sla-breach-bg hover:text-sla-breach-text disabled:opacity-50"
+                          >
+                            {deletingAttachmentIds.has(att.id) ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+
+                  {pendingUploads.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`overflow-hidden rounded-lg border bg-surface-card ${
+                        item.status === 'error'
+                          ? 'border-sla-breach-border'
+                          : 'border-border-default'
+                      }`}
+                    >
+                      <div className="relative h-28 w-full bg-surface-muted">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.previewUrl}
+                          alt={item.file.name}
+                          className="h-full w-full object-cover opacity-80"
+                        />
+                        {item.status === 'uploading' && (
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/45 text-white">
+                            <Loader2 className="h-5 w-5 animate-spin" />
+                          </div>
+                        )}
+                        {item.status === 'error' && (
+                          <button
+                            type="button"
+                            onClick={() => dismissPendingUpload(item.id)}
+                            aria-label={`Dismiss ${item.file.name}`}
+                            className="absolute top-1.5 right-1.5 inline-flex h-11 w-11 items-center justify-center rounded-full bg-chrome-bar/80 text-chrome-foreground hover:bg-chrome-bar"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="space-y-1.5 p-2">
+                        <p className="truncate text-xs font-medium text-text-primary">
+                          {item.file.name}
+                        </p>
+                        {item.status === 'error' ? (
+                          <>
+                            <p className="text-[11px] font-medium text-sla-breach-text">
+                              {item.error}
+                            </p>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void uploadSinglePendingPhoto(item)}
+                              className="h-11 w-full border-sla-breach-border text-sla-breach-text hover:bg-sla-breach-bg"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              Retry
+                            </Button>
+                          </>
+                        ) : (
+                          <p className="text-[11px] text-text-muted">Uploading…</p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Comments */}
+          <Card data-testid="comments-card">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-text-muted" />
+                Comments ({order.comments.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {order.comments.length === 0 ? (
+                <p className="text-sm text-text-muted">No comments yet.</p>
+              ) : (
+                <ul className="space-y-3" data-testid="comments-list">
+                  {order.comments.map((comment) => (
+                    <li
+                      key={comment.id}
+                      className="rounded-md border border-border-subtle bg-canvas/50 px-3 py-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-text-primary">
+                          {comment.author.name}
+                        </span>
+                        <span className="text-text-muted">
+                          {formatDateTime(comment.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-text-primary leading-relaxed">
+                        {comment.body}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="space-y-2 border-t border-border-subtle pt-3">
+                {commentError && (
+                  <Alert
+                    variant="destructive"
+                    className="bg-sla-breach-bg border-sla-breach-border text-sla-breach-text"
+                  >
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{commentError}</AlertDescription>
+                  </Alert>
+                )}
+                <Label htmlFor="comment-draft" className="sr-only">
+                  Add a comment
+                </Label>
+                <Textarea
+                  id="comment-draft"
+                  value={commentDraft}
+                  onChange={(e) => setCommentDraft(e.target.value)}
+                  placeholder="Add an update or note (append-only)..."
+                  maxLength={2000}
+                  rows={3}
+                />
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    disabled={
+                      !commentDraft.trim() || addCommentMutation.isPending
+                    }
+                    onClick={() => addCommentMutation.mutate()}
+                    className="h-10 bg-primary text-primary-foreground hover:bg-primary-hover"
+                  >
+                    {addCommentMutation.isPending ? 'Posting…' : 'Post Comment'}
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Status History Timeline */}
           <Card>
@@ -1274,6 +1751,75 @@ export function WorkOrderDetail({
               {rejectMutation.isPending ? 'Rejecting…' : 'Confirm Reject'}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Single-overlay Dialog: Photo Lightbox */}
+      <Dialog
+        open={activeDialog === 'lightbox' && Boolean(lightboxAttachment)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setActiveDialog(null);
+            setLightboxAttachment(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-3xl">
+          {lightboxAttachment && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="truncate pr-6">
+                  {lightboxAttachment.fileName}
+                </DialogTitle>
+                <DialogDescription>
+                  Uploaded by {lightboxAttachment.uploadedBy.name} ·{' '}
+                  {formatBytes(lightboxAttachment.sizeBytes)} ·{' '}
+                  {formatDateTime(lightboxAttachment.createdAt)}
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="flex max-h-[70vh] items-center justify-center overflow-hidden rounded-md bg-canvas">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`/api${lightboxAttachment.downloadUrl}`}
+                  alt={lightboxAttachment.fileName}
+                  className="max-h-[70vh] w-auto object-contain"
+                />
+              </div>
+
+              <DialogFooter className="sm:justify-between">
+                <div>
+                  {canDeleteAttachment(lightboxAttachment) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={deletingAttachmentIds.has(lightboxAttachment.id)}
+                      onClick={() =>
+                        deleteAttachmentMutation.mutate(lightboxAttachment.id)
+                      }
+                      className="h-10 border-sla-breach-border text-sla-breach-text hover:bg-sla-breach-bg"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      {deletingAttachmentIds.has(lightboxAttachment.id)
+                        ? 'Deleting…'
+                        : 'Delete photo'}
+                    </Button>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10"
+                  onClick={() => {
+                    setActiveDialog(null);
+                    setLightboxAttachment(null);
+                  }}
+                >
+                  Close
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </div>

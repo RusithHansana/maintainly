@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -9,11 +10,17 @@ import {
   Post,
   Query,
   Req,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   assignWorkOrderRequestSchema,
   cancelWorkOrderRequestSchema,
   completeWorkOrderRequestSchema,
+  createCommentRequestSchema,
   createWorkOrderRequestSchema,
   holdWorkOrderRequestSchema,
   listWorkOrdersQuerySchema,
@@ -25,6 +32,7 @@ import {
   type AssignWorkOrderRequest,
   type CancelWorkOrderRequest,
   type CompleteWorkOrderRequest,
+  type CreateCommentRequest,
   type CreateWorkOrderRequest,
   type HoldWorkOrderRequest,
   type ListWorkOrdersQuery,
@@ -38,10 +46,13 @@ import { Role } from '@maintainly/contracts/enums';
 import { z } from 'zod';
 import { Roles } from '../../../shared/presentation/roles.decorator';
 import type { WorkOrderActor } from '../domain/work-order.aggregate';
+import { AddCommentUseCase } from '../application/use-cases/add-comment.use-case';
 import { AssignWorkOrderUseCase } from '../application/use-cases/assign-work-order.use-case';
 import { CancelWorkOrderUseCase } from '../application/use-cases/cancel-work-order.use-case';
 import { CompleteWorkOrderUseCase } from '../application/use-cases/complete-work-order.use-case';
 import { CreateWorkOrderUseCase } from '../application/use-cases/create-work-order.use-case';
+import { DeleteAttachmentUseCase } from '../application/use-cases/delete-attachment.use-case';
+import { GetAttachmentUseCase } from '../application/use-cases/get-attachment.use-case';
 import { GetWorkOrderUseCase } from '../application/use-cases/get-work-order.use-case';
 import { HoldWorkOrderUseCase } from '../application/use-cases/hold-work-order.use-case';
 import { ListAssignableTechniciansUseCase } from '../application/use-cases/list-assignable-technicians.use-case';
@@ -50,10 +61,23 @@ import { RejectWorkOrderUseCase } from '../application/use-cases/reject-work-ord
 import { ResumeWorkOrderUseCase } from '../application/use-cases/resume-work-order.use-case';
 import { StartWorkOrderUseCase } from '../application/use-cases/start-work-order.use-case';
 import { ToggleChecklistItemUseCase } from '../application/use-cases/toggle-checklist-item.use-case';
+import { UploadAttachmentUseCase } from '../application/use-cases/upload-attachment.use-case';
 import { VerifyWorkOrderUseCase } from '../application/use-cases/verify-work-order.use-case';
 
 const workOrderIdSchema = z.uuid();
 const checklistItemIdSchema = z.uuid();
+const attachmentIdSchema = z.uuid();
+
+interface UploadedAttachmentFile {
+  originalname: string;
+  mimetype: string;
+  size: number;
+  buffer: Buffer;
+}
+
+interface HeaderSettableResponse {
+  setHeader(name: string, value: string): void;
+}
 
 @Controller('work-orders')
 export class WorkOrdersController {
@@ -71,6 +95,10 @@ export class WorkOrdersController {
     private readonly verifyWorkOrderUseCase: VerifyWorkOrderUseCase,
     private readonly rejectWorkOrderUseCase: RejectWorkOrderUseCase,
     private readonly listAssignableTechniciansUseCase: ListAssignableTechniciansUseCase,
+    private readonly addCommentUseCase: AddCommentUseCase,
+    private readonly uploadAttachmentUseCase: UploadAttachmentUseCase,
+    private readonly getAttachmentUseCase: GetAttachmentUseCase,
+    private readonly deleteAttachmentUseCase: DeleteAttachmentUseCase,
   ) {}
 
   @Roles(Role.REQUESTER, Role.MANAGER, Role.ADMIN)
@@ -242,6 +270,70 @@ export class WorkOrdersController {
       id,
       actor: req.user,
       ...body,
+    });
+  }
+
+  @Post(':id/comments')
+  @HttpCode(HttpStatus.CREATED)
+  addComment(
+    @Req() req: { user: WorkOrderActor },
+    @Param('id', { schema: workOrderIdSchema }) id: string,
+    @Body({ schema: createCommentRequestSchema }) body: CreateCommentRequest,
+  ) {
+    return this.addCommentUseCase.execute({
+      workOrderId: id,
+      actor: req.user,
+      body: body.body,
+    });
+  }
+
+  @Post(':id/attachments')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 20 * 1024 * 1024 },
+    }),
+  )
+  uploadAttachment(
+    @Req() req: { user: WorkOrderActor },
+    @Param('id', { schema: workOrderIdSchema }) id: string,
+    @UploadedFile() file: UploadedAttachmentFile | undefined,
+  ) {
+    return this.uploadAttachmentUseCase.execute({
+      workOrderId: id,
+      actor: req.user,
+      file,
+    });
+  }
+
+  @Get(':id/attachments/:attachmentId')
+  async downloadAttachment(
+    @Req() req: { user: WorkOrderActor },
+    @Param('id', { schema: workOrderIdSchema }) id: string,
+    @Param('attachmentId', { schema: attachmentIdSchema }) attachmentId: string,
+    @Res({ passthrough: true }) res: HeaderSettableResponse,
+  ): Promise<StreamableFile> {
+    const result = await this.getAttachmentUseCase.execute({
+      workOrderId: id,
+      attachmentId,
+      actor: req.user,
+    });
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return new StreamableFile(result.body);
+  }
+
+  @Delete(':id/attachments/:attachmentId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteAttachment(
+    @Req() req: { user: WorkOrderActor },
+    @Param('id', { schema: workOrderIdSchema }) id: string,
+    @Param('attachmentId', { schema: attachmentIdSchema }) attachmentId: string,
+  ): Promise<void> {
+    await this.deleteAttachmentUseCase.execute({
+      workOrderId: id,
+      attachmentId,
+      actor: req.user,
     });
   }
 }

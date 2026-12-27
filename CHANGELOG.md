@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Comments and S3-proxied photo attachments with retry (Epic 2, Story 2.3):**
+  - Extended `packages/contracts/src/work-orders.ts` with `commentSchema`, `createCommentRequestSchema`, `attachmentSchema`, attachment validation constants (`ALLOWED_ATTACHMENT_MIME_TYPES`, `MAX_ATTACHMENT_BYTES`, `MAX_ATTACHMENTS_PER_WORK_ORDER`), and `comments` / `attachments` on `workOrderDetailSchema`.
+  - Added `AttachmentNotFoundError`, `AttachmentLimitReachedError`, and `WorkOrder.assertCanDeleteAttachment` (allowing `MANAGER`/`ADMIN`, or the uploader on non-terminal orders).
+  - Extended `WorkOrderRepository` / `PrismaWorkOrderRepository` to hydrate ordered `comments` and `attachments` on detail responses and persist them outside `WorkOrder.version`.
+  - Added `POST /work-orders/:id/comments`, `POST /work-orders/:id/attachments` (MIME, 10 MB, and 10-file cap validation with best-effort S3 rollback on DB insert failure), `GET /work-orders/:id/attachments/:attachmentId` (scoped streaming proxy with stored `Content-Type` and `Cache-Control: private, max-age=300`), and `DELETE /work-orders/:id/attachments/:attachmentId` (`204` with best-effort S3 cleanup).
+  - Added `apps/web/src/lib/bff/proxy-binary-to-api.ts` for multipart uploads and binary downloads with transparent `401` cookie refresh (leaving `proxy-to-api.ts` unchanged) and wired `/api/work-orders/[id]/comments`, `/api/work-orders/[id]/attachments`, and `/api/work-orders/[id]/attachments/[attachmentId]`.
+  - Added staged photo picker, sequential post-create uploads, preserved `WO-ID`, *Open Work Order* link, and per-photo *Retry* on `/work-orders/new`, plus Comments thread/composer (draft preserved across `409` reloads), Photos gallery with inline upload/retry and authorized delete, and single-overlay lightbox `Dialog` on `/work-orders/[id]`.
+  - Added domain, use-case, and e2e tests covering comments, attachment validation/cap, DB rollback cleanup, scoped binary download, and delete authorization.
 - **Field execution lifecycle, checklist gate, and optimistic concurrency (Epic 2, Story 2.2):**
   - Extended `packages/contracts/src/work-orders.ts` with `checklistItemSchema`, `toggleChecklistItemRequestSchema`, transition request schemas (`start`, `hold`, `resume`, `complete` with optional `completionNotes`, `verify`, `reject`), and `checklist` on `workOrderDetailSchema`.
   - Extended the pure-domain `WorkOrder` aggregate with `ChecklistItemSnapshot`, `ChecklistIncompleteError`, `ChecklistItemNotFoundError`, and `start`, `hold`, `resume`, `assertCanToggleChecklistItem`, `complete`, `verify`, and `reject` methods enforcing role and state checks before version checks.
