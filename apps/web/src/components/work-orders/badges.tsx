@@ -197,6 +197,19 @@ export function SlaPill({
   );
 }
 
+export function PreventivePill({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center rounded-full border border-sla-track-border bg-sla-track-bg px-2 py-0.5 text-[11px] font-semibold text-sla-track-text whitespace-nowrap',
+        className,
+      )}
+    >
+      Preventive
+    </span>
+  );
+}
+
 export function SlaClockBadge({
   status,
   label,

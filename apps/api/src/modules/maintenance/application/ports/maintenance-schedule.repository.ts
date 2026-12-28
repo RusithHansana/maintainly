@@ -1,4 +1,11 @@
-import type { ChecklistTemplateItem } from '@maintainly/contracts';
+import type {
+  ChecklistTemplateItem,
+  CreateMaintenanceScheduleInput,
+  ListMaintenanceSchedulesQuery,
+  MaintenanceScheduleDto,
+  PaginatedMaintenanceSchedulesResponseDto,
+  UpdateMaintenanceScheduleInput,
+} from '@maintainly/contracts';
 import type {
   AssetStatus,
   IntervalUnit,
@@ -21,6 +28,11 @@ export interface DueMaintenanceSchedule {
   active: boolean;
 }
 
+export interface ScheduleAssetRef {
+  id: string;
+  status: AssetStatus;
+}
+
 export abstract class MaintenanceScheduleRepository {
   abstract findDueActiveSchedules(
     businessDate: string,
@@ -29,4 +41,19 @@ export abstract class MaintenanceScheduleRepository {
     scheduleId: string,
     nextDueDate: string,
   ): Promise<void>;
+  abstract list(
+    query: ListMaintenanceSchedulesQuery,
+  ): Promise<PaginatedMaintenanceSchedulesResponseDto>;
+  abstract findById(id: string): Promise<MaintenanceScheduleDto | null>;
+  abstract findAssetForSchedule(
+    assetId: string,
+  ): Promise<ScheduleAssetRef | null>;
+  abstract create(
+    input: CreateMaintenanceScheduleInput,
+  ): Promise<MaintenanceScheduleDto>;
+  abstract update(
+    id: string,
+    input: UpdateMaintenanceScheduleInput,
+  ): Promise<MaintenanceScheduleDto | null>;
+  abstract softDeactivate(id: string): Promise<MaintenanceScheduleDto | null>;
 }

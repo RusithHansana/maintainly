@@ -222,6 +222,10 @@ export const workOrderSummarySchema = z.object({
   requester: workOrderActorRefSchema.nullable(),
   assignee: workOrderActorRefSchema.nullable(),
   sla: slaSnapshotDtoSchema,
+  scheduleId: z.uuid().nullable().optional(),
+  scheduledFor: z.string().nullable().optional(),
+  checklistRequiredDone: z.number().int().min(0).optional(),
+  checklistRequiredTotal: z.number().int().min(0).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -231,6 +235,7 @@ export const workOrderDetailSchema = workOrderSummarySchema.extend({
   description: z.string(),
   holdReason: z.string().nullable(),
   completionNotes: z.string().nullable(),
+  scheduleTitle: z.string().nullable().optional(),
   checklist: z.array(checklistItemSchema),
   history: z.array(workOrderStatusHistoryEntrySchema),
   comments: z.array(commentSchema),

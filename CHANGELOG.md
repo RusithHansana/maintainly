@@ -8,6 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Preventive maintenance schedules API, `/admin/schedules` UI, and Preventive work-order checklist UX (Epic 4, Story 4.2):**
+  - Extended `workOrderSummarySchema` / `workOrderDetailSchema` and `PrismaWorkOrderRepository` with optional `scheduleId`, `scheduledFor`, `checklistRequiredDone`, `checklistRequiredTotal`, and `scheduleTitle` fields without N+1 queries.
+  - Added schedule CRUD errors (`ScheduleNotFoundError`, `AssetNotFoundError`, `AssetRetiredError`), extended `MaintenanceScheduleRepository` / `PrismaMaintenanceScheduleRepository`, added CRUD use cases (including `409 ASSET_RETIRED` guard and soft deactivation via `active = false`), and registered `MaintenanceController` (`/maintenance/schedules`, with `POST /run` reusing `RunPreventiveGenerationUseCase`, `ADMIN` writes, `MANAGER` reads).
+  - Added Next.js cookie-only BFF proxy routes under `/api/maintenance/schedules/*`, added the `Schedules` nav link for `ADMIN`/`MANAGER`, and built `/admin/schedules` with `ForbiddenNotice` gating, desktop table/mobile cards, filters, summary stats, **Generate due now** trigger with dismissible summary banner, and a `max-w-[500px]` Create/Edit/View side `Sheet` with retired-asset disabling, lead-time preview, checklist builder, and Manager read-only mode.
+  - Updated `/work-orders` and `/work-orders/[id]` with the `PreventivePill` (`sla-track-*`), `X/Y req done` counter, scheduled date and role-gated schedule link, checklist progress bar, disabled **Complete** gate with remaining count hint, and inline amber `409 CHECKLIST_INCOMPLETE` alert preserving completion notes.
+  - Added unit tests (`manage-schedules.use-cases.spec.ts`) and e2e tests (`apps/api/test/maintenance.e2e-spec.ts`).
 - **Pure-domain PM schedule calculator, shared contracts, nullable history actor, and idempotent preventive generation (Epic 4, Story 4.1):**
   - Added `packages/contracts/src/maintenance.ts` (re-exported from `index.ts`) with Zod schemas and DTO types for schedules, checklist templates, query filters, and generation run results; made `actorId` nullable on `workOrderStatusHistoryEntrySchema` and `workOrderCreatedEventSchema`.
   - Added Prisma migration `20261228104000_nullable_history_actor_id` making `WorkOrderStatusHistory.actorId` nullable (`AD-9`), regenerated the Prisma client, and mapped `null` history actors to `'System'` in `PrismaWorkOrderRepository`.

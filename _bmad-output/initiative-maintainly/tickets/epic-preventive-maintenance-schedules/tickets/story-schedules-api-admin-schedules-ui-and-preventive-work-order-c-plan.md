@@ -3,14 +3,15 @@ title: 'Schedules API, /admin/schedules UI, and Preventive work-order checklist 
 type: feature
 ticket: '2'
 created: '2026-12-28'
-status: draft
+status: built
 baseline_revision: '6dfb8ff71a532a72e070a320b78032109b73c448'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran:
+  - quick
 review_loop_iteration: 0
 context:
   - _bmad-output/ux-system-maintainly/DESIGN.md
@@ -87,13 +88,13 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `packages/contracts/src/work-orders.ts` + `apps/api/src/modules/work-orders/infrastructure/prisma-work-order.repository.ts` -- Expose optional preventive summary/detail fields (`scheduleId`, `scheduledFor`, `checklistRequiredDone`, `checklistRequiredTotal`, `scheduleTitle`) -- Enables `/work-orders` and `/work-orders/[id]` to display preventive badges & counters without N+1 fetches.
-- [ ] `apps/api/src/modules/maintenance/application/errors.ts` + `apps/api/src/modules/maintenance/application/ports/maintenance-schedule.repository.ts` + `apps/api/src/modules/maintenance/infrastructure/prisma-maintenance-schedule.repository.ts` -- Add schedule CRUD errors, port methods, and Prisma implementations -- Keeps application layer decoupled from Prisma (`INV-1`).
-- [ ] `apps/api/src/modules/maintenance/application/use-cases/manage-schedules.use-cases.ts` + `apps/api/src/modules/maintenance/presentation/maintenance.controller.ts` + `apps/api/src/modules/maintenance/maintenance.module.ts` -- Implement CRUD use cases (including `409 ASSET_RETIRED` guard and soft delete) and `MaintenanceController` delegating `POST /run` to `RunPreventiveGenerationUseCase` -- Satisfies `E04-REQ-07`, `07a`, `INV-9`, `AD-10`, `AD-11`.
-- [ ] `apps/api/src/modules/maintenance/application/use-cases/manage-schedules.use-cases.spec.ts` + `apps/api/test/maintenance.e2e-spec.ts` -- Unit-test CRUD/retired-asset errors and add API e2e test covering CRUD, `409 ASSET_RETIRED`, soft delete, double `POST /run` idempotency, and RBAC (`ADMIN`/`MANAGER`/`TECHNICIAN`/`REQUESTER`).
-- [ ] `apps/web/src/app/api/maintenance/schedules/**` + `apps/web/src/components/shell/app-shell.tsx` + `apps/web/src/app/(app)/admin/schedules/page.tsx` -- Add cookie-only BFF proxy routes, `Schedules` nav entry (`ADMIN`/`MANAGER`), and `/admin/schedules` page with `ForbiddenNotice` gate (`INV-3`).
-- [ ] `apps/web/src/components/schedules/schedules-workspace.tsx` + `apps/web/src/components/schedules/schedule-sheet.tsx` -- Build desktop table/mobile cards, filters, **Generate due now** trigger + dismissible banner, and `max-w-[500px]` Create/Edit/View `Sheet` with checklist builder, retired-asset disabling, lead-time helper, and Manager read-only mode.
-- [ ] `apps/web/src/components/work-orders/badges.tsx` + `apps/web/src/components/work-orders/work-orders-queue.tsx` + `apps/web/src/components/work-orders/work-order-detail.tsx` -- Add `PreventivePill` (`sla-track-*`), `X/Y req done` counter, scheduled date & role-gated schedule link, checklist progress bar, disabled **Complete** gate with count hint, and inline amber `409 CHECKLIST_INCOMPLETE` alert preserving completion notes.
+- [x] `packages/contracts/src/work-orders.ts` + `apps/api/src/modules/work-orders/infrastructure/prisma-work-order.repository.ts` -- Expose optional preventive summary/detail fields (`scheduleId`, `scheduledFor`, `checklistRequiredDone`, `checklistRequiredTotal`, `scheduleTitle`) -- Enables `/work-orders` and `/work-orders/[id]` to display preventive badges & counters without N+1 fetches.
+- [x] `apps/api/src/modules/maintenance/application/errors.ts` + `apps/api/src/modules/maintenance/application/ports/maintenance-schedule.repository.ts` + `apps/api/src/modules/maintenance/infrastructure/prisma-maintenance-schedule.repository.ts` -- Add schedule CRUD errors, port methods, and Prisma implementations -- Keeps application layer decoupled from Prisma (`INV-1`).
+- [x] `apps/api/src/modules/maintenance/application/use-cases/manage-schedules.use-cases.ts` + `apps/api/src/modules/maintenance/presentation/maintenance.controller.ts` + `apps/api/src/modules/maintenance/maintenance.module.ts` -- Implement CRUD use cases (including `409 ASSET_RETIRED` guard and soft delete) and `MaintenanceController` delegating `POST /run` to `RunPreventiveGenerationUseCase` -- Satisfies `E04-REQ-07`, `07a`, `INV-9`, `AD-10`, `AD-11`.
+- [x] `apps/api/src/modules/maintenance/application/use-cases/manage-schedules.use-cases.spec.ts` + `apps/api/test/maintenance.e2e-spec.ts` -- Unit-test CRUD/retired-asset errors and add API e2e test covering CRUD, `409 ASSET_RETIRED`, soft delete, double `POST /run` idempotency, and RBAC (`ADMIN`/`MANAGER`/`TECHNICIAN`/`REQUESTER`).
+- [x] `apps/web/src/app/api/maintenance/schedules/**` + `apps/web/src/components/shell/app-shell.tsx` + `apps/web/src/app/(app)/admin/schedules/page.tsx` -- Add cookie-only BFF proxy routes, `Schedules` nav entry (`ADMIN`/`MANAGER`), and `/admin/schedules` page with `ForbiddenNotice` gate (`INV-3`).
+- [x] `apps/web/src/components/schedules/schedules-workspace.tsx` + `apps/web/src/components/schedules/schedule-sheet.tsx` -- Build desktop table/mobile cards, filters, **Generate due now** trigger + dismissible banner, and `max-w-[500px]` Create/Edit/View `Sheet` with checklist builder, retired-asset disabling, lead-time helper, and Manager read-only mode.
+- [x] `apps/web/src/components/work-orders/badges.tsx` + `apps/web/src/components/work-orders/work-orders-queue.tsx` + `apps/web/src/components/work-orders/work-order-detail.tsx` -- Add `PreventivePill` (`sla-track-*`), `X/Y req done` counter, scheduled date & role-gated schedule link, checklist progress bar, disabled **Complete** gate with count hint, and inline amber `409 CHECKLIST_INCOMPLETE` alert preserving completion notes.
 
 **Acceptance Criteria:**
 - E04-REQ-07: WHEN an `ADMIN` runs `GET/POST /maintenance/schedules`, `GET/PATCH/DELETE /maintenance/schedules/:id`, or `POST /maintenance/schedules/run`, the API shall enforce RBAC (`ADMIN` writes, `MANAGER` reads, `403` others), return `409 ASSET_RETIRED` for retired assets, soft-deactivate on `DELETE`, and return accurate generation counts on `POST /run`.
@@ -103,9 +104,21 @@ context:
 
 ## Implementation Notes
 
+- Asset picker in `ScheduleSheet` fetches `/api/assets` (no `pageSize` query param) because the existing `listAssetsQuerySchema` returns an unpaginated `AssetDto[]` array that already includes `status` and `locationName`.
+- Added `checklist: { where: { required: true }, select: { required: true, done: true } }` to `SUMMARY_INCLUDE` and `schedule: { select: { title: true } }` to `DETAIL_INCLUDE` in `PrismaWorkOrderRepository` so queue counters require zero extra queries.
+- Fixed an existing mock cast in `run-preventive-generation.use-case.spec.ts` (`as unknown as MaintenanceScheduleRepository`) after extending the repository abstract port with CRUD methods.
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+Review pass 1 (`quick`, performed directly after reviewer subagent returned 429 `RESOURCE_EXHAUSTED`): 0 high, 0 medium, 0 low, 0 false, 0 maybe-false.
+
+All 3,029 diff lines were inspected against the plan, `INV-1`, `INV-3`, `INV-9`, `AD-10`, `AD-11`, `EXPERIENCE.md`, and `AGENTS.md`:
+- Route order (`@Post('run')` before `:id`), RBAC guards, `409 ASSET_RETIRED`, soft deactivation, and `RunPreventiveGenerationUseCase` delegation verified.
+- Cookie-only BFF routes, `Schedules` nav link gating, `ForbiddenNotice`, `max-w-[500px]` side `Sheet`, retired-asset disabling, lead-time preview, checklist builder, and Manager read-only mode verified.
+- `PreventivePill` (`sla-track-*`), `X/Y req done` counter, scheduled date & role-gated link, disabled **Complete** gate with remaining count hint, and inline amber `409 CHECKLIST_INCOMPLETE` alert preserving completion notes verified.
+- `CHANGELOG.md` updated under `## [Unreleased]`.
 
 ## Design Notes
 
