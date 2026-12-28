@@ -44,6 +44,8 @@ export interface WorkOrderProps {
   assigneeId: string | null;
   holdReason: string | null;
   completionNotes: string | null;
+  scheduleId?: string | null;
+  scheduledFor?: Date | null;
   sla: SlaSnapshot;
   checklist?: readonly ChecklistItemSnapshot[];
   version: number;
@@ -126,6 +128,8 @@ export class WorkOrder {
   private _assigneeId: string | null;
   private _holdReason: string | null;
   private _completionNotes: string | null;
+  readonly scheduleId: string | null;
+  readonly scheduledFor: Date | null;
   private _sla: SlaSnapshot;
   private readonly _checklist: ChecklistItemSnapshot[];
   private _version: number;
@@ -147,6 +151,8 @@ export class WorkOrder {
     this._assigneeId = props.assigneeId;
     this._holdReason = props.holdReason;
     this._completionNotes = props.completionNotes;
+    this.scheduleId = props.scheduleId ?? null;
+    this.scheduledFor = props.scheduledFor ?? null;
     this._sla = { ...props.sla };
     this._checklist = (props.checklist ?? []).map((item) => ({ ...item }));
     this._version = props.version;
@@ -193,6 +199,49 @@ export class WorkOrder {
       holdReason: null,
       completionNotes: null,
       sla: params.sla,
+      version: 0,
+      createdAt: params.now,
+      updatedAt: params.now,
+    });
+  }
+
+  static createPreventive(params: {
+    id: string;
+    title: string;
+    description?: string | null;
+    locationId: string;
+    assetId: string;
+    priority: Priority;
+    scheduleId: string;
+    scheduledFor: Date;
+    sla: SlaSnapshot;
+    checklist?: readonly ChecklistItemSnapshot[];
+    now: Date;
+  }): WorkOrder {
+    const title = params.title.trim();
+    if (!title) {
+      throw new WorkOrderValidationError('Title is required.');
+    }
+
+    return new WorkOrder({
+      id: params.id,
+      number: 0,
+      title,
+      description: params.description?.trim() ?? '',
+      source: WorkOrderSource.PREVENTIVE,
+      priority: params.priority,
+      status: WorkOrderStatus.NEW,
+      categoryId: null,
+      locationId: params.locationId,
+      assetId: params.assetId,
+      requesterId: null,
+      assigneeId: null,
+      holdReason: null,
+      completionNotes: null,
+      scheduleId: params.scheduleId,
+      scheduledFor: params.scheduledFor,
+      sla: params.sla,
+      checklist: params.checklist ?? [],
       version: 0,
       createdAt: params.now,
       updatedAt: params.now,

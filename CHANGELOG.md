@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Pure-domain PM schedule calculator, shared contracts, nullable history actor, and idempotent preventive generation (Epic 4, Story 4.1):**
+  - Added `packages/contracts/src/maintenance.ts` (re-exported from `index.ts`) with Zod schemas and DTO types for schedules, checklist templates, query filters, and generation run results; made `actorId` nullable on `workOrderStatusHistoryEntrySchema` and `workOrderCreatedEventSchema`.
+  - Added Prisma migration `20261228104000_nullable_history_actor_id` making `WorkOrderStatusHistory.actorId` nullable (`AD-9`), regenerated the Prisma client, and mapped `null` history actors to `'System'` in `PrismaWorkOrderRepository`.
+  - Added `scheduleId`/`scheduledFor` props and `WorkOrder.createPreventive` on the `WorkOrder` aggregate, plus transactional `WorkOrderRepository.createPreventiveIfAbsent` catching Prisma `P2002` (`INV-9`), and exported `WorkOrderEventPublisher` from `WorkOrdersModule`.
+  - Scaffolded `apps/api/src/modules/maintenance/` (registered in `AppModule`) with pure-domain Luxon `schedule-calculator.ts` (`toBusinessDateString`, `isScheduleDue`, `computeNextDueDate`, `advancePastOrEqual`, `INV-1`/`INV-2`), `MaintenanceScheduleRepository` / `PrismaMaintenanceScheduleRepository`, and `RunPreventiveGenerationUseCase` (`AD-10`).
 - **BullMQ 1-minute SLA alert monitor and idempotent event emission (Epic 3, Story 3.3):**
   - Added `bullmq` and `ioredis` dependencies to `apps/api` and validated `REDIS_URL` in `envSchema`.
   - Added `SlaMonitorRepository`, `SlaEventPublisherPort`, and `RunSlaMonitorTickUseCase` using `BusinessCalendar` and `Clock` to evaluate open work orders, exclude `ON_HOLD`/`COMPLETED`/`VERIFIED`/`CANCELLED` orders, limit response alerts to `NEW`/`ASSIGNED` orders with `respondedAt === null`, and emit `sla.at-risk` / `sla.breached` only after atomically claiming nullable `*NotifiedAt` flags (`AD-19`, `INV-1`, `INV-2`).

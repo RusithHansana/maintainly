@@ -233,7 +233,7 @@ model WorkOrderStatusHistory {
   workOrderId String           @db.Uuid
   fromStatus  WorkOrderStatus?
   toStatus    WorkOrderStatus
-  actorId     String           @db.Uuid
+  actorId     String?          @db.Uuid
   reason      String?
   createdAt   DateTime         @default(now())
 

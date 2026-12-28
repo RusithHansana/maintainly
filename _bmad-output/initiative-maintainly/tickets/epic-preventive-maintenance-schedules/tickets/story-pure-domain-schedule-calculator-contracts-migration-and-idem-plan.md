@@ -3,14 +3,15 @@ title: 'Pure-domain schedule calculator, contracts, migration, and idempotent PM
 type: feature
 ticket: '1'
 created: '2026-12-28'
-status: draft
-baseline_revision: ''
+status: built
+baseline_revision: '18be4702a714e5a7d3a56af29ac346cc9055a258'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran:
+  - quick
 review_loop_iteration: 0
 context:
   - _bmad-output/initiative-maintainly/tickets/epic-preventive-maintenance-schedules/arch-epic-preventive-maintenance-schedules/arch-epic-preventive-maintenance-schedules.md
@@ -83,14 +84,14 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `packages/contracts/src/maintenance.ts` + `packages/contracts/src/index.ts` + `packages/contracts/src/work-orders.ts` -- Add PM Zod schemas/DTOs and make history/event `actorId` nullable -- Shared contract boundary for Stories 4.1–4.3.
-- [ ] `apps/api/prisma/schema.prisma` + migration -- Make `WorkOrderStatusHistory.actorId` nullable UUID (`AD-9`), generate Prisma client -- Allows system-originated status history without fake user rows.
-- [ ] `apps/api/src/modules/work-orders/domain/work-order.aggregate.ts` -- Add `scheduleId`/`scheduledFor` props and `WorkOrder.createPreventive` -- Pure preventive factory enforcing `NEW`, `PREVENTIVE`, `requesterId: null`, `version: 0`.
-- [ ] `apps/api/src/modules/work-orders/application/work-order.repository.ts` + `apps/api/src/modules/work-orders/infrastructure/prisma-work-order.repository.ts` + `apps/api/src/modules/work-orders/work-orders.module.ts` -- Widen `actorId` typing, handle `null` actor name as `'System'`, implement transactional `createPreventiveIfAbsent` catching `P2002`, and export `WorkOrderEventPublisher` -- Enforces `INV-9` at the persistence seam.
-- [ ] `apps/api/src/modules/maintenance/domain/schedule-calculator.ts` -- Implement `toBusinessDateString`, `isScheduleDue`, `computeNextDueDate`, `advancePastOrEqual` using only `luxon` and `IntervalUnit` -- Enforces `INV-1`, `INV-2`.
-- [ ] `apps/api/src/modules/maintenance/application/ports/maintenance-schedule.repository.ts` + `apps/api/src/modules/maintenance/infrastructure/prisma-maintenance-schedule.repository.ts` -- Define port and Prisma adapter for `findDueActiveSchedules` and `advanceNextDueDate` -- Keeps application layer free of Prisma.
-- [ ] `apps/api/src/modules/maintenance/application/use-cases/run-preventive-generation.use-case.ts` + `apps/api/src/modules/maintenance/maintenance.module.ts` + `apps/api/src/app.module.ts` -- Implement `RunPreventiveGenerationUseCase` and wire `MaintenanceModule` into `AppModule` -- Single idempotent seam shared by Stories 4.2 and 4.3 (`AD-10`).
-- [ ] Unit tests: `apps/api/src/modules/maintenance/domain/schedule-calculator.spec.ts`, `apps/api/src/modules/maintenance/application/use-cases/run-preventive-generation.use-case.spec.ts`, and additions to `apps/api/src/modules/work-orders/domain/work-order.aggregate.spec.ts` -- Cover all I/O matrix rows including month-end clamping, leap year, lead time, catch-up, retired skip, error isolation, `P2002` handling, and `nextDueDate` advance on duplicate (`>= 85%` domain coverage).
+- [x] `packages/contracts/src/maintenance.ts` + `packages/contracts/src/index.ts` + `packages/contracts/src/work-orders.ts` -- Add PM Zod schemas/DTOs and make history/event `actorId` nullable -- Shared contract boundary for Stories 4.1–4.3.
+- [x] `apps/api/prisma/schema.prisma` + migration -- Make `WorkOrderStatusHistory.actorId` nullable UUID (`AD-9`), generate Prisma client -- Allows system-originated status history without fake user rows.
+- [x] `apps/api/src/modules/work-orders/domain/work-order.aggregate.ts` -- Add `scheduleId`/`scheduledFor` props and `WorkOrder.createPreventive` -- Pure preventive factory enforcing `NEW`, `PREVENTIVE`, `requesterId: null`, `version: 0`.
+- [x] `apps/api/src/modules/work-orders/application/work-order.repository.ts` + `apps/api/src/modules/work-orders/infrastructure/prisma-work-order.repository.ts` + `apps/api/src/modules/work-orders/work-orders.module.ts` -- Widen `actorId` typing, handle `null` actor name as `'System'`, implement transactional `createPreventiveIfAbsent` catching `P2002`, and export `WorkOrderEventPublisher` -- Enforces `INV-9` at the persistence seam.
+- [x] `apps/api/src/modules/maintenance/domain/schedule-calculator.ts` -- Implement `toBusinessDateString`, `isScheduleDue`, `computeNextDueDate`, `advancePastOrEqual` using only `luxon` and `IntervalUnit` -- Enforces `INV-1`, `INV-2`.
+- [x] `apps/api/src/modules/maintenance/application/ports/maintenance-schedule.repository.ts` + `apps/api/src/modules/maintenance/infrastructure/prisma-maintenance-schedule.repository.ts` -- Define port and Prisma adapter for `findDueActiveSchedules` and `advanceNextDueDate` -- Keeps application layer free of Prisma.
+- [x] `apps/api/src/modules/maintenance/application/use-cases/run-preventive-generation.use-case.ts` + `apps/api/src/modules/maintenance/maintenance.module.ts` + `apps/api/src/app.module.ts` -- Implement `RunPreventiveGenerationUseCase` and wire `MaintenanceModule` into `AppModule` -- Single idempotent seam shared by Stories 4.2 and 4.3 (`AD-10`).
+- [x] Unit tests: `apps/api/src/modules/maintenance/domain/schedule-calculator.spec.ts`, `apps/api/src/modules/maintenance/application/use-cases/run-preventive-generation.use-case.spec.ts`, and additions to `apps/api/src/modules/work-orders/domain/work-order.aggregate.spec.ts` -- Cover all I/O matrix rows including month-end clamping, leap year, lead time, catch-up, retired skip, error isolation, `P2002` handling, and `nextDueDate` advance on duplicate (`>= 85%` domain coverage).
 
 **Acceptance Criteria:**
 - E04-REQ-01: `apps/api/src/modules/maintenance/domain/schedule-calculator.ts` shall pass `pnpm depcruise` with zero illegal imports (`INV-1`).
@@ -103,6 +104,15 @@ context:
 ## Plan Change Log
 
 ## Review Triage Log
+
+Review pass 1 (`quick`): 0 high, 4 medium, 0 low, 0 false, 0 maybe-false.
+
+| Finding | Verdict | Route | Evidence |
+|---------|---------|-------|----------|
+| `prisma-work-order.repository.ts`: `createPreventiveIfAbsent` catches any `P2002` without checking `meta.target` | medium | patch | Verified: lines 584–592 catch all `P2002` errors; checking `error.meta?.target` when present ensures non-schedule unique violations (`id`, `number`) rethrow instead of falsely advancing `nextDueDate`. |
+| `run-preventive-generation.use-case.ts`: `WORK_ORDER_EVENTS.CREATED` published after `advanceNextDueDate` | medium | patch | Verified: if `advanceNextDueDate` throws after `createPreventiveIfAbsent` commits `{ created: true }`, the event is permanently dropped on retry (`P2002`). Publish `CREATED` immediately after commit before advancing `nextDueDate`. |
+| `prisma-maintenance-schedule.repository.ts`: `parseChecklistTemplate` throws outside per-schedule `try/catch` | medium | patch | Verified: `checklistTemplateItemSchema.parse` runs inside `findDueActiveSchedules` before the loop, so one malformed JSON row would abort the whole batch. Guard `parseChecklistTemplate` with `safeParse` and skip/log malformed items (or fail per schedule inside the loop). |
+| `prisma-work-order.repository.ts`: missing unit test for `createPreventiveIfAbsent` (`P2002` / non-`P2002`) and `actorId: null` (`'System'`) | medium | patch | Verified: `run-preventive-generation.use-case.spec.ts` mocks `createPreventiveIfAbsent`; add `prisma-work-order.repository.spec.ts` covering `P2002`, non-`P2002` rethrow, and `actorId: null` mapping. |
 
 ## Design Notes
 
