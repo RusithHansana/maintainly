@@ -164,7 +164,7 @@ export type WorkOrderStatusHistoryGroupByOutputType = {
   workOrderId: string
   fromStatus: $Enums.WorkOrderStatus | null
   toStatus: $Enums.WorkOrderStatus
-  actorId: string
+  actorId: string | null
   reason: string | null
   createdAt: Date
   _count: WorkOrderStatusHistoryCountAggregateOutputType | null
@@ -195,7 +195,7 @@ export type WorkOrderStatusHistoryWhereInput = {
   workOrderId?: Prisma.UuidFilter<"WorkOrderStatusHistory"> | string
   fromStatus?: Prisma.EnumWorkOrderStatusNullableFilter<"WorkOrderStatusHistory"> | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFilter<"WorkOrderStatusHistory"> | $Enums.WorkOrderStatus
-  actorId?: Prisma.UuidFilter<"WorkOrderStatusHistory"> | string
+  actorId?: Prisma.UuidNullableFilter<"WorkOrderStatusHistory"> | string | null
   reason?: Prisma.StringNullableFilter<"WorkOrderStatusHistory"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WorkOrderStatusHistory"> | Date | string
   workOrder?: Prisma.XOR<Prisma.WorkOrderScalarRelationFilter, Prisma.WorkOrderWhereInput>
@@ -206,7 +206,7 @@ export type WorkOrderStatusHistoryOrderByWithRelationInput = {
   workOrderId?: Prisma.SortOrder
   fromStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   toStatus?: Prisma.SortOrder
-  actorId?: Prisma.SortOrder
+  actorId?: Prisma.SortOrderInput | Prisma.SortOrder
   reason?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   workOrder?: Prisma.WorkOrderOrderByWithRelationInput
@@ -220,7 +220,7 @@ export type WorkOrderStatusHistoryWhereUniqueInput = Prisma.AtLeast<{
   workOrderId?: Prisma.UuidFilter<"WorkOrderStatusHistory"> | string
   fromStatus?: Prisma.EnumWorkOrderStatusNullableFilter<"WorkOrderStatusHistory"> | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFilter<"WorkOrderStatusHistory"> | $Enums.WorkOrderStatus
-  actorId?: Prisma.UuidFilter<"WorkOrderStatusHistory"> | string
+  actorId?: Prisma.UuidNullableFilter<"WorkOrderStatusHistory"> | string | null
   reason?: Prisma.StringNullableFilter<"WorkOrderStatusHistory"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WorkOrderStatusHistory"> | Date | string
   workOrder?: Prisma.XOR<Prisma.WorkOrderScalarRelationFilter, Prisma.WorkOrderWhereInput>
@@ -231,7 +231,7 @@ export type WorkOrderStatusHistoryOrderByWithAggregationInput = {
   workOrderId?: Prisma.SortOrder
   fromStatus?: Prisma.SortOrderInput | Prisma.SortOrder
   toStatus?: Prisma.SortOrder
-  actorId?: Prisma.SortOrder
+  actorId?: Prisma.SortOrderInput | Prisma.SortOrder
   reason?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.WorkOrderStatusHistoryCountOrderByAggregateInput
@@ -247,7 +247,7 @@ export type WorkOrderStatusHistoryScalarWhereWithAggregatesInput = {
   workOrderId?: Prisma.UuidWithAggregatesFilter<"WorkOrderStatusHistory"> | string
   fromStatus?: Prisma.EnumWorkOrderStatusNullableWithAggregatesFilter<"WorkOrderStatusHistory"> | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusWithAggregatesFilter<"WorkOrderStatusHistory"> | $Enums.WorkOrderStatus
-  actorId?: Prisma.UuidWithAggregatesFilter<"WorkOrderStatusHistory"> | string
+  actorId?: Prisma.UuidNullableWithAggregatesFilter<"WorkOrderStatusHistory"> | string | null
   reason?: Prisma.StringNullableWithAggregatesFilter<"WorkOrderStatusHistory"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"WorkOrderStatusHistory"> | Date | string
 }
@@ -256,7 +256,7 @@ export type WorkOrderStatusHistoryCreateInput = {
   id?: string
   fromStatus?: $Enums.WorkOrderStatus | null
   toStatus: $Enums.WorkOrderStatus
-  actorId: string
+  actorId?: string | null
   reason?: string | null
   createdAt?: Date | string
   workOrder: Prisma.WorkOrderCreateNestedOneWithoutHistoryInput
@@ -267,7 +267,7 @@ export type WorkOrderStatusHistoryUncheckedCreateInput = {
   workOrderId: string
   fromStatus?: $Enums.WorkOrderStatus | null
   toStatus: $Enums.WorkOrderStatus
-  actorId: string
+  actorId?: string | null
   reason?: string | null
   createdAt?: Date | string
 }
@@ -276,7 +276,7 @@ export type WorkOrderStatusHistoryUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   fromStatus?: Prisma.NullableEnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus
-  actorId?: Prisma.StringFieldUpdateOperationsInput | string
+  actorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   workOrder?: Prisma.WorkOrderUpdateOneRequiredWithoutHistoryNestedInput
@@ -287,7 +287,7 @@ export type WorkOrderStatusHistoryUncheckedUpdateInput = {
   workOrderId?: Prisma.StringFieldUpdateOperationsInput | string
   fromStatus?: Prisma.NullableEnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus
-  actorId?: Prisma.StringFieldUpdateOperationsInput | string
+  actorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -297,7 +297,7 @@ export type WorkOrderStatusHistoryCreateManyInput = {
   workOrderId: string
   fromStatus?: $Enums.WorkOrderStatus | null
   toStatus: $Enums.WorkOrderStatus
-  actorId: string
+  actorId?: string | null
   reason?: string | null
   createdAt?: Date | string
 }
@@ -306,7 +306,7 @@ export type WorkOrderStatusHistoryUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   fromStatus?: Prisma.NullableEnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus
-  actorId?: Prisma.StringFieldUpdateOperationsInput | string
+  actorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -316,7 +316,7 @@ export type WorkOrderStatusHistoryUncheckedUpdateManyInput = {
   workOrderId?: Prisma.StringFieldUpdateOperationsInput | string
   fromStatus?: Prisma.NullableEnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus
-  actorId?: Prisma.StringFieldUpdateOperationsInput | string
+  actorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -411,7 +411,7 @@ export type WorkOrderStatusHistoryCreateWithoutWorkOrderInput = {
   id?: string
   fromStatus?: $Enums.WorkOrderStatus | null
   toStatus: $Enums.WorkOrderStatus
-  actorId: string
+  actorId?: string | null
   reason?: string | null
   createdAt?: Date | string
 }
@@ -420,7 +420,7 @@ export type WorkOrderStatusHistoryUncheckedCreateWithoutWorkOrderInput = {
   id?: string
   fromStatus?: $Enums.WorkOrderStatus | null
   toStatus: $Enums.WorkOrderStatus
-  actorId: string
+  actorId?: string | null
   reason?: string | null
   createdAt?: Date | string
 }
@@ -459,7 +459,7 @@ export type WorkOrderStatusHistoryScalarWhereInput = {
   workOrderId?: Prisma.UuidFilter<"WorkOrderStatusHistory"> | string
   fromStatus?: Prisma.EnumWorkOrderStatusNullableFilter<"WorkOrderStatusHistory"> | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFilter<"WorkOrderStatusHistory"> | $Enums.WorkOrderStatus
-  actorId?: Prisma.UuidFilter<"WorkOrderStatusHistory"> | string
+  actorId?: Prisma.UuidNullableFilter<"WorkOrderStatusHistory"> | string | null
   reason?: Prisma.StringNullableFilter<"WorkOrderStatusHistory"> | string | null
   createdAt?: Prisma.DateTimeFilter<"WorkOrderStatusHistory"> | Date | string
 }
@@ -468,7 +468,7 @@ export type WorkOrderStatusHistoryCreateManyWorkOrderInput = {
   id?: string
   fromStatus?: $Enums.WorkOrderStatus | null
   toStatus: $Enums.WorkOrderStatus
-  actorId: string
+  actorId?: string | null
   reason?: string | null
   createdAt?: Date | string
 }
@@ -477,7 +477,7 @@ export type WorkOrderStatusHistoryUpdateWithoutWorkOrderInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   fromStatus?: Prisma.NullableEnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus
-  actorId?: Prisma.StringFieldUpdateOperationsInput | string
+  actorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -486,7 +486,7 @@ export type WorkOrderStatusHistoryUncheckedUpdateWithoutWorkOrderInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   fromStatus?: Prisma.NullableEnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus
-  actorId?: Prisma.StringFieldUpdateOperationsInput | string
+  actorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -495,7 +495,7 @@ export type WorkOrderStatusHistoryUncheckedUpdateManyWithoutWorkOrderInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   fromStatus?: Prisma.NullableEnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus | null
   toStatus?: Prisma.EnumWorkOrderStatusFieldUpdateOperationsInput | $Enums.WorkOrderStatus
-  actorId?: Prisma.StringFieldUpdateOperationsInput | string
+  actorId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   reason?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -566,7 +566,7 @@ export type $WorkOrderStatusHistoryPayload<ExtArgs extends runtime.Types.Extensi
     workOrderId: string
     fromStatus: $Enums.WorkOrderStatus | null
     toStatus: $Enums.WorkOrderStatus
-    actorId: string
+    actorId: string | null
     reason: string | null
     createdAt: Date
   }, ExtArgs["result"]["workOrderStatusHistory"]>

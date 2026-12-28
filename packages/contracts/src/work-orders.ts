@@ -198,7 +198,7 @@ export const workOrderStatusHistoryEntrySchema = z.object({
   id: z.uuid(),
   fromStatus: workOrderStatusSchema.nullable(),
   toStatus: workOrderStatusSchema,
-  actorId: z.uuid(),
+  actorId: z.uuid().nullable(),
   actorName: z.string(),
   reason: z.string().nullable(),
   createdAt: z.string(),
@@ -260,7 +260,7 @@ export const workOrderCreatedEventSchema = z.object({
   number: z.number().int(),
   priority: prioritySchema,
   status: workOrderStatusSchema,
-  actorId: z.uuid(),
+  actorId: z.uuid().nullable(),
   occurredAt: z.string(),
 });
 export type WorkOrderCreatedEventPayload = z.infer<

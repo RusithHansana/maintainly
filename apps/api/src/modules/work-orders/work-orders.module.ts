@@ -50,6 +50,6 @@ import { WorkOrdersController } from './presentation/work-orders.controller';
     GetAttachmentUseCase,
     DeleteAttachmentUseCase,
   ],
-  exports: [WorkOrderRepository],
+  exports: [WorkOrderRepository, WorkOrderEventPublisher],
 })
 export class WorkOrdersModule {}

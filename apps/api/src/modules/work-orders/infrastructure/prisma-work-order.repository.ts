@@ -16,7 +16,7 @@ import {
   type WorkOrderSource,
   type WorkOrderStatus,
 } from '@maintainly/contracts/enums';
-import type { Prisma } from '../../../generated/prisma/client';
+import { Prisma } from '../../../generated/prisma/client';
 import { Clock } from '../../../shared/domain/clock.port';
 import { PrismaService } from '../../../shared/infrastructure/prisma.service';
 import { SlaConfigRepository } from '../../sla/application/ports/sla-config.repository';
@@ -26,6 +26,7 @@ import {
   type AddCommentInput,
   type AttachmentRecord,
   type CreateAttachmentInput,
+  type CreatePreventiveIfAbsentResult,
   type ListWorkOrdersFilter,
   type StatusHistoryWriteEntry,
   type UpdateChecklistItemInput,
@@ -315,13 +316,33 @@ function toDetailDto(
       fromStatus: (entry.fromStatus as WorkOrderStatus | null) ?? null,
       toStatus: entry.toStatus as WorkOrderStatus,
       actorId: entry.actorId,
-      actorName: actorNames.get(entry.actorId) ?? 'Unknown user',
+      actorName:
+        entry.actorId === null
+          ? 'System'
+          : (actorNames.get(entry.actorId) ?? 'Unknown user'),
       reason: entry.reason,
       createdAt: entry.createdAt.toISOString(),
     })),
     comments: row.comments.map(toCommentDto),
     attachments: row.attachments.map(toAttachmentDto),
   };
+}
+
+function isScheduleOccurrenceConflict(error: unknown): boolean {
+  if (
+    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+    error.code !== 'P2002'
+  ) {
+    return false;
+  }
+  const target = error.meta?.target;
+  if (target === undefined || target === null) {
+    return true;
+  }
+  const fields = Array.isArray(target) ? target.map(String) : [String(target)];
+  return fields.some(
+    (field) => field.includes('scheduleId') || field.includes('scheduledFor'),
+  );
 }
 
 @Injectable()
@@ -359,6 +380,8 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
       assigneeId: row.assigneeId,
       holdReason: row.holdReason,
       completionNotes: row.completionNotes,
+      scheduleId: row.scheduleId,
+      scheduledFor: row.scheduledFor,
       sla: {
         slaCalendar: row.slaCalendar as CalendarKind,
         responseTargetMinutes: row.responseTargetMinutes,
@@ -502,6 +525,89 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
       const actorNames = await this.loadActorNames(tx, created.history);
       return toDetailDto(created, actorNames, calendar, this.clock.now());
     });
+  }
+
+  async createPreventiveIfAbsent(
+    workOrder: WorkOrder,
+    historyEntry: StatusHistoryWriteEntry,
+  ): Promise<CreatePreventiveIfAbsentResult> {
+    const calendar = await this.loadBusinessCalendar();
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        const sla = workOrder.sla;
+        await tx.workOrder.create({
+          data: {
+            id: workOrder.id,
+            title: workOrder.title,
+            description: workOrder.description,
+            source: workOrder.source,
+            priority: workOrder.priority,
+            status: workOrder.status,
+            categoryId: workOrder.categoryId,
+            locationId: workOrder.locationId,
+            assetId: workOrder.assetId,
+            requesterId: workOrder.requesterId,
+            assigneeId: workOrder.assigneeId,
+            scheduleId: workOrder.scheduleId,
+            scheduledFor: workOrder.scheduledFor,
+            slaCalendar: sla.slaCalendar,
+            responseTargetMinutes: sla.responseTargetMinutes,
+            resolutionTargetMinutes: sla.resolutionTargetMinutes,
+            atRiskThresholdPercent: sla.atRiskThresholdPercent,
+            responseDueAt: sla.responseDueAt,
+            resolutionDueAt: sla.resolutionDueAt,
+            respondedAt: sla.respondedAt,
+            resolvedAt: sla.resolvedAt,
+            holdStartedAt: sla.holdStartedAt,
+            pausedWorkingMinutes: sla.pausedWorkingMinutes,
+            version: workOrder.version,
+            createdAt: workOrder.createdAt,
+            updatedAt: workOrder.updatedAt,
+          },
+        });
+
+        const checklist = workOrder.checklist;
+        if (checklist.length > 0) {
+          await tx.checklistItem.createMany({
+            data: checklist.map((item) => ({
+              id: item.id,
+              workOrderId: workOrder.id,
+              position: item.position,
+              label: item.label,
+              required: item.required,
+              done: item.done,
+              doneAt: item.doneAt,
+              doneById: item.doneById,
+            })),
+          });
+        }
+
+        await tx.workOrderStatusHistory.create({
+          data: {
+            workOrderId: workOrder.id,
+            fromStatus: historyEntry.fromStatus,
+            toStatus: historyEntry.toStatus,
+            actorId: historyEntry.actorId,
+            reason: historyEntry.reason ?? null,
+            createdAt: historyEntry.createdAt,
+          },
+        });
+
+        const row = await tx.workOrder.findUniqueOrThrow({
+          where: { id: workOrder.id },
+          include: DETAIL_INCLUDE,
+        });
+        const actorNames = await this.loadActorNames(tx, row.history);
+        return toDetailDto(row, actorNames, calendar, this.clock.now());
+      });
+
+      return { created: true, workOrder: created };
+    } catch (error) {
+      if (isScheduleOccurrenceConflict(error)) {
+        return { created: false };
+      }
+      throw error;
+    }
   }
 
   async updateWithHistory(
@@ -698,9 +804,15 @@ export class PrismaWorkOrderRepository extends WorkOrderRepository {
 
   private async loadActorNames(
     client: Pick<Prisma.TransactionClient, 'user'>,
-    history: readonly { actorId: string }[],
+    history: readonly { actorId: string | null }[],
   ): Promise<Map<string, string>> {
-    const actorIds = [...new Set(history.map((h) => h.actorId))];
+    const actorIds = [
+      ...new Set(
+        history
+          .map((h) => h.actorId)
+          .filter((actorId): actorId is string => actorId !== null),
+      ),
+    ];
     if (actorIds.length === 0) {
       return new Map();
     }

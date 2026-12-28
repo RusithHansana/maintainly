@@ -506,4 +506,65 @@ describe('WorkOrder aggregate', () => {
       ).toThrow(WorkOrderForbiddenError);
     });
   });
+
+  describe('createPreventive', () => {
+    it('creates a NEW PREVENTIVE work order with null requester/assignee, version 0, and checklist', () => {
+      const scheduledFor = new Date('2026-01-15T00:00:00.000Z');
+      const checklist: ChecklistItemSnapshot[] = [
+        {
+          id: 'chk-1',
+          position: 0,
+          label: 'Inspect belt tension',
+          required: true,
+          done: false,
+          doneAt: null,
+          doneById: null,
+        },
+      ];
+
+      const wo = WorkOrder.createPreventive({
+        id: 'wo-pm-1',
+        title: '  Monthly belt check  ',
+        description: '  Check wear and alignment  ',
+        locationId: 'loc-1',
+        assetId: 'asset-1',
+        priority: Priority.HIGH,
+        scheduleId: 'sched-1',
+        scheduledFor,
+        sla: SAMPLE_SLA,
+        checklist,
+        now: NOW,
+      });
+
+      expect(wo.title).toBe('Monthly belt check');
+      expect(wo.description).toBe('Check wear and alignment');
+      expect(wo.source).toBe(WorkOrderSource.PREVENTIVE);
+      expect(wo.status).toBe(WorkOrderStatus.NEW);
+      expect(wo.priority).toBe(Priority.HIGH);
+      expect(wo.requesterId).toBeNull();
+      expect(wo.assigneeId).toBeNull();
+      expect(wo.categoryId).toBeNull();
+      expect(wo.scheduleId).toBe('sched-1');
+      expect(wo.scheduledFor).toEqual(scheduledFor);
+      expect(wo.version).toBe(0);
+      expect(wo.checklist).toEqual(checklist);
+    });
+
+    it('rejects blank title with WorkOrderValidationError', () => {
+      expect(() =>
+        WorkOrder.createPreventive({
+          id: 'wo-pm-2',
+          title: '   ',
+          description: null,
+          locationId: 'loc-1',
+          assetId: 'asset-1',
+          priority: Priority.MEDIUM,
+          scheduleId: 'sched-1',
+          scheduledFor: new Date('2026-01-15T00:00:00.000Z'),
+          sla: SAMPLE_SLA,
+          now: NOW,
+        }),
+      ).toThrow(WorkOrderValidationError);
+    });
+  });
 });

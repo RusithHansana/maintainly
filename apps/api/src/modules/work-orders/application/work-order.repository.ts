@@ -23,10 +23,14 @@ export interface ListWorkOrdersFilter {
 export interface StatusHistoryWriteEntry {
   fromStatus: WorkOrderStatus | null;
   toStatus: WorkOrderStatus;
-  actorId: string;
+  actorId: string | null;
   reason?: string | null;
   createdAt: Date;
 }
+
+export type CreatePreventiveIfAbsentResult =
+  | { created: true; workOrder: WorkOrderDetailDto }
+  | { created: false };
 
 export interface UpdateWorkOrderWithHistoryInput {
   id: string;
@@ -92,6 +96,10 @@ export abstract class WorkOrderRepository {
     workOrder: WorkOrder,
     historyEntry: StatusHistoryWriteEntry,
   ): Promise<WorkOrderDetailDto>;
+  abstract createPreventiveIfAbsent(
+    workOrder: WorkOrder,
+    historyEntry: StatusHistoryWriteEntry,
+  ): Promise<CreatePreventiveIfAbsentResult>;
   abstract updateWithHistory(
     input: UpdateWorkOrderWithHistoryInput,
   ): Promise<WorkOrderDetailDto>;
