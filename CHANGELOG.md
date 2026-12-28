@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Hourly BullMQ PM generation worker and demo seed schedules (Epic 4, Story 4.3):**
+  - Added `PmGenerationProcessor` in `apps/api/src/modules/maintenance/infrastructure/` (registered in `MaintenanceModule`) mirroring `SlaMonitorProcessor`: hourly `pm-generation-tick` repeatable scheduler on queue `pm-generation`, gated to `>= 01:00` in `BusinessCalendarSetting.timeZone` (UTC fallback with warning), disabled when `NODE_ENV === 'test'`, and cleaning up initialized clients before rethrowing on startup failure (`E04-REQ-06`, `INV-1`, `INV-2`, `INV-9`).
+  - Added unit tests (`pm-generation.processor.spec.ts`) and e2e coverage (`apps/api/test/pm-generation.e2e-spec.ts`) verifying the hour gate, UTC fallback, test-mode scheduler skip, startup cleanup, and idempotent PM generation.
+  - Extended `apps/api/prisma/seed.ts` to idempotently upsert `AssetType` records (`HVAC`, `Electrical`, `Plumbing`, `General`), 3 active demo `Asset` records attached to `HQ-A`, and 3 active `MaintenanceSchedule` records with deterministic UUIDs and checklist templates.
 - **Pure-domain PM schedule calculator, shared contracts, nullable history actor, and idempotent preventive generation (Epic 4, Story 4.1):**
   - Added `packages/contracts/src/maintenance.ts` (re-exported from `index.ts`) with Zod schemas and DTO types for schedules, checklist templates, query filters, and generation run results; made `actorId` nullable on `workOrderStatusHistoryEntrySchema` and `workOrderCreatedEventSchema`.
   - Added Prisma migration `20261228104000_nullable_history_actor_id` making `WorkOrderStatusHistory.actorId` nullable (`AD-9`), regenerated the Prisma client, and mapped `null` history actors to `'System'` in `PrismaWorkOrderRepository`.

@@ -3,14 +3,15 @@ title: 'Hourly BullMQ PM generation worker and demo seed schedules'
 type: feature
 ticket: '3'
 created: '2026-12-28'
-status: draft
+status: built
 baseline_revision: '6dfb8ff71a532a72e070a320b78032109b73c448'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran:
+  - quick
 review_loop_iteration: 0
 context:
   - _bmad-output/initiative-maintainly/tickets/epic-preventive-maintenance-schedules/arch-epic-preventive-maintenance-schedules/arch-epic-preventive-maintenance-schedules.md
@@ -71,12 +72,12 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `apps/api/src/modules/maintenance/infrastructure/pm-generation.processor.ts` -- Implement `PmGenerationProcessor` mirroring `SlaMonitorProcessor`, exporting `PM_GENERATION_QUEUE_NAME = 'pm-generation'`, `PM_GENERATION_JOB_ID = 'pm-generation-tick'`, and `PM_GENERATION_INTERVAL_MS = 3_600_000`, with a `handleTick(): Promise<void>` method that reads `Clock.now()` and `SlaConfigRepository.findCalendar()?.timeZone ?? 'UTC'`, checks `DateTime.fromJSDate(now, { zone: timeZone }).hour >= 1` via `luxon`, and invokes `RunPreventiveGenerationUseCase.execute()` only when `>= 1` -- Satisfies `E04-REQ-06`, `E04-REQ-06a`, `E04-REQ-06b`, `INV-1`, `INV-2`, `AD-10`.
-- [ ] `apps/api/src/modules/maintenance/maintenance.module.ts` -- Add `PmGenerationProcessor` to `providers` (reusing already-imported `SlaModule` and global `Clock`/`ConfigService`) -- Registers lifecycle hooks on app boot/shutdown.
-- [ ] `apps/api/src/modules/maintenance/infrastructure/pm-generation.processor.spec.ts` -- Add Jest unit tests for `handleTick()` (`00:30` skip, `01:00` run, non-UTC timezone boundary, missing calendar UTC fallback, repeated tick delegation), `NODE_ENV=test` skip, startup error cleanup, and `onModuleDestroy()` null-safety -- Covers I/O matrix unit cases.
-- [ ] `apps/api/test/pm-generation.e2e-spec.ts` -- Add e2e test booting `AppModule` with `NODE_ENV=test`, spying on `Queue.prototype.upsertJobScheduler` (expect 0 calls), and executing `RunPreventiveGenerationUseCase.execute()` twice for a due active schedule to assert exactly 1 `WorkOrder` is created -- Covers `E04-REQ-06` and `E04-REQ-06b` end-to-end.
-- [ ] `apps/api/prisma/seed.ts` -- Replace the placeholder comment with idempotent `upsert` calls for `AssetType` (`HVAC`, `Electrical`, `Plumbing`, `General`), 3 active `Asset` records (keyed by unique `serialNumber`, attached to `HQ-A`), and 3 active `MaintenanceSchedule` records with deterministic UUIDs and realistic `checklistTemplate` JSON arrays -- Satisfies `E04-REQ-06c` and `OKR-1` without requiring schema changes.
-- [ ] `CHANGELOG.md` -- Add one concise bullet under `## [Unreleased]` (`### Added`) referencing Story 4.3 -- Follows repository `AGENTS.md` rule.
+- [x] `apps/api/src/modules/maintenance/infrastructure/pm-generation.processor.ts` -- Implement `PmGenerationProcessor` mirroring `SlaMonitorProcessor`, exporting `PM_GENERATION_QUEUE_NAME = 'pm-generation'`, `PM_GENERATION_JOB_ID = 'pm-generation-tick'`, and `PM_GENERATION_INTERVAL_MS = 3_600_000`, with a `handleTick(): Promise<void>` method that reads `Clock.now()` and `SlaConfigRepository.findCalendar()?.timeZone ?? 'UTC'`, checks `DateTime.fromJSDate(now, { zone: timeZone }).hour >= 1` via `luxon`, and invokes `RunPreventiveGenerationUseCase.execute()` only when `>= 1` -- Satisfies `E04-REQ-06`, `E04-REQ-06a`, `E04-REQ-06b`, `INV-1`, `INV-2`, `AD-10`.
+- [x] `apps/api/src/modules/maintenance/maintenance.module.ts` -- Add `PmGenerationProcessor` to `providers` (reusing already-imported `SlaModule` and global `Clock`/`ConfigService`) -- Registers lifecycle hooks on app boot/shutdown.
+- [x] `apps/api/src/modules/maintenance/infrastructure/pm-generation.processor.spec.ts` -- Add Jest unit tests for `handleTick()` (`00:30` skip, `01:00` run, non-UTC timezone boundary, missing calendar UTC fallback, repeated tick delegation), `NODE_ENV=test` skip, startup error cleanup, and `onModuleDestroy()` null-safety -- Covers I/O matrix unit cases.
+- [x] `apps/api/test/pm-generation.e2e-spec.ts` -- Add e2e test booting `AppModule` with `NODE_ENV=test`, spying on `Queue.prototype.upsertJobScheduler` (expect 0 calls), and executing `RunPreventiveGenerationUseCase.execute()` twice for a due active schedule to assert exactly 1 `WorkOrder` is created -- Covers `E04-REQ-06` and `E04-REQ-06b` end-to-end.
+- [x] `apps/api/prisma/seed.ts` -- Replace the placeholder comment with idempotent `upsert` calls for `AssetType` (`HVAC`, `Electrical`, `Plumbing`, `General`), 3 active `Asset` records (keyed by unique `serialNumber`, attached to `HQ-A`), and 3 active `MaintenanceSchedule` records with deterministic UUIDs and realistic `checklistTemplate` JSON arrays -- Satisfies `E04-REQ-06c` and `OKR-1` without requiring schema changes.
+- [x] `CHANGELOG.md` -- Add one concise bullet under `## [Unreleased]` (`### Added`) referencing Story 4.3 -- Follows repository `AGENTS.md` rule.
 
 **Acceptance Criteria:**
 - E04-REQ-06: `PmGenerationProcessor` shall register `pm-generation-tick` every `3_600_000` ms on queue `pm-generation` and invoke `RunPreventiveGenerationUseCase.execute()` when the business-timezone hour is `>= 01:00`.
@@ -90,6 +91,15 @@ context:
 ## Plan Change Log
 
 ## Review Triage Log
+
+Review pass 1 (`quick`): 0 high, 2 medium, 2 low, 0 false, 0 maybe-false.
+
+| Finding | Verdict | Route | Evidence |
+|---------|---------|-------|----------|
+| `apps/api/test/pm-generation.e2e-spec.ts`: missing `SlaPolicy` fixture for `Priority.MEDIUM` in `beforeAll` | medium | patch | Verified: `DatabaseSlaClockAdapter.computeInitialSnapshot()` throws on unseeded DBs; patched by upserting `Priority.MEDIUM` `SlaPolicy` (`update: {}`) matching `seed.ts` defaults. |
+| `apps/api/test/pm-generation.e2e-spec.ts`: `businessCalendarSetting.upsert` with `update: {}` sensitive to existing negative-UTC timezone | medium | patch | Verified: with `leadTimeDays: 0`, `2026-01-05T02:00:00Z` resolves to `2026-01-04` in negative-UTC zones; patched by setting `leadTimeDays: 1` on the test schedule. |
+| `apps/api/src/modules/maintenance/infrastructure/pm-generation.processor.ts`: no `DateTime.isValid` check on persisted `timeZone` | low | reject | Unlikely in everyday use because write paths (`sla-settings.use-cases.ts` / `BusinessCalendar`) validate `IANAZone.isValidZone(...)`. |
+| `apps/api/prisma/seed.ts`: hardcoded `nextDueDate` values in Jan/Feb 2026 | low | reject | Deterministic dates preserve repeatable demo behavior, and `advancePastOrEqual` prevents historical storms while giving immediate due schedules for demo runs. |
 
 ## Design Notes
 
