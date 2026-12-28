@@ -3,7 +3,7 @@ title: 'BullMQ 1-minute SLA alert monitor and idempotent event emission'
 type: feature
 ticket: '3'
 created: '2026-12-28'
-status: built
+status: done
 baseline_revision: '799403ac9e3864bf4daf534e0344937c08224dbf'
 route: full
 route_source: auto
