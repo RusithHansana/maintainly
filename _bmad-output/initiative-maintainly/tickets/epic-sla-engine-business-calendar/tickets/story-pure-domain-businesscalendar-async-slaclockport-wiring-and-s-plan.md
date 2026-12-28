@@ -3,7 +3,7 @@ title: 'Pure-domain BusinessCalendar, async SlaClockPort wiring, and SLA seed de
 type: feature
 ticket: '1'
 created: '2026-12-27'
-status: built
+status: done
 baseline_revision: '1801f4bc9cde5f0d7270a951cba0368929a219e9'
 route: full
 route_source: auto

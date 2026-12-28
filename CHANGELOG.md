@@ -70,6 +70,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Added relative `.js` extension `moduleNameMapper` to `apps/api/test/jest-e2e.json` so Jest E2E tests resolve Prisma 7 generated client imports (`nodenext` style).
 - Added missing `"dev": "nest start --watch"` script to `apps/api/package.json` so root `pnpm dev` starts both API and web apps.
 - Preserved form inputs and newly created `AssetType` selection in `AssetSheet` when `asset-types` query refetches after inline `+ Add type` creation.
 - Passed `items` to Base UI `<Select>` dropdowns in `asset-sheet.tsx`, `location-sheet.tsx`, and `assets-workspace.tsx` so human-readable labels display instead of raw UUIDs.

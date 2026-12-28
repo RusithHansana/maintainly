@@ -3,7 +3,7 @@ title: 'SLA settings API, /admin/sla UI, and server-computed SLA badges'
 type: feature
 ticket: '2'
 created: '2026-12-27'
-status: built
+status: done
 baseline_revision: 'fad77895bae4d39711e97556ae6ec7b4fec87924'
 route: full
 route_source: auto
