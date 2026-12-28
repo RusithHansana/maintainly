@@ -10,6 +10,7 @@ import {
   UpdateScheduleUseCase,
 } from './application/use-cases/manage-schedules.use-cases';
 import { RunPreventiveGenerationUseCase } from './application/use-cases/run-preventive-generation.use-case';
+import { PmGenerationProcessor } from './infrastructure/pm-generation.processor';
 import { PrismaMaintenanceScheduleRepository } from './infrastructure/prisma-maintenance-schedule.repository';
 import { MaintenanceController } from './presentation/maintenance.controller';
 
@@ -27,6 +28,7 @@ import { MaintenanceController } from './presentation/maintenance.controller';
     UpdateScheduleUseCase,
     DeactivateScheduleUseCase,
     RunPreventiveGenerationUseCase,
+    PmGenerationProcessor,
   ],
   exports: [RunPreventiveGenerationUseCase, MaintenanceScheduleRepository],
 })
