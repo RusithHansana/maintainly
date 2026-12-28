@@ -15,6 +15,7 @@ import {
   Priority,
   Role,
   SlaStatus,
+  WorkOrderSource,
   WorkOrderStatus,
 } from '@maintainly/contracts/enums';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -56,6 +57,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
   formatSlaDuration,
+  PreventivePill,
   PRIORITY_LABEL,
   PriorityPill,
   SlaClockBadge,
@@ -156,6 +158,9 @@ export function WorkOrderDetail({
   const [versionConflict, setVersionConflict] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [checklistError, setChecklistError] = useState<string | null>(null);
+  const [checklistErrorTone, setChecklistErrorTone] = useState<'amber' | 'red'>(
+    'red',
+  );
   const [togglingItemIds, setTogglingItemIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -329,6 +334,7 @@ export function WorkOrderDetail({
       return;
     }
     if (err.status === 409 && err.code === 'CHECKLIST_INCOMPLETE') {
+      setChecklistErrorTone('amber');
       setChecklistError(err.message);
       setActionError(null);
       checklistCardRef.current?.scrollIntoView({
@@ -531,6 +537,7 @@ export function WorkOrderDetail({
       });
     },
     onError: (err: ApiError) => {
+      setChecklistErrorTone('red');
       setChecklistError(err.message);
     },
     onSettled: (_data, _error, variables) => {
@@ -793,6 +800,19 @@ export function WorkOrderDetail({
   const canReject = canManage && order.status === WorkOrderStatus.COMPLETED;
   const canToggleChecklist =
     canExecuteTechOrManager && order.status === WorkOrderStatus.IN_PROGRESS;
+  const isPreventive = order.source === WorkOrderSource.PREVENTIVE;
+  const requiredChecklistItems = order.checklist.filter((item) => item.required);
+  const requiredChecklistDone = requiredChecklistItems.filter(
+    (item) => item.done,
+  ).length;
+  const requiredChecklistTotal = requiredChecklistItems.length;
+  const remainingRequiredChecklist =
+    requiredChecklistTotal - requiredChecklistDone;
+  const requiredProgressPct =
+    requiredChecklistTotal > 0
+      ? Math.round((requiredChecklistDone / requiredChecklistTotal) * 100)
+      : 100;
+
   const canCancel =
     !terminal &&
     (canManage ||
@@ -907,6 +927,7 @@ export function WorkOrderDetail({
               <span className="font-mono text-sm font-semibold text-text-primary tabular-nums">
                 {order.formattedNumber}
               </span>
+              {isPreventive && <PreventivePill />}
               <StatusPill status={order.status} />
               <PriorityPill priority={order.priority} />
             </div>
@@ -916,6 +937,37 @@ export function WorkOrderDetail({
           <h1 className="text-xl font-bold tracking-tight text-text-primary">
             {order.title}
           </h1>
+
+          {isPreventive && (order.scheduledFor || order.scheduleTitle) && (
+            <p className="text-xs text-text-secondary">
+              {order.scheduledFor && (
+                <>
+                  Scheduled for{' '}
+                  <span className="font-mono font-semibold text-text-primary tabular-nums">
+                    {order.scheduledFor}
+                  </span>
+                </>
+              )}
+              {order.scheduledFor && order.scheduleTitle && ' · '}
+              {order.scheduleTitle && (
+                <>
+                  Source:{' '}
+                  {canManage ? (
+                    <Link
+                      href="/admin/schedules"
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      {order.scheduleTitle}
+                    </Link>
+                  ) : (
+                    <span className="font-medium text-text-primary">
+                      {order.scheduleTitle}
+                    </span>
+                  )}
+                </>
+              )}
+            </p>
+          )}
 
           {order.status === WorkOrderStatus.ON_HOLD && order.holdReason && (
             <div className="rounded-md border border-hold-border bg-hold-bg px-3 py-2 text-xs text-hold-text">
@@ -1023,14 +1075,38 @@ export function WorkOrderDetail({
           {/* Checklist */}
           <div ref={checklistCardRef}>
             <Card data-testid="checklist-card">
-              <CardHeader>
-                <CardTitle>Checklist</CardTitle>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+                <CardTitle>
+                  {isPreventive ? 'Preventive Checklist' : 'Checklist'}
+                </CardTitle>
+                {requiredChecklistTotal > 0 && (
+                  <span
+                    className="font-mono text-xs font-semibold text-text-secondary tabular-nums"
+                    data-testid="checklist-progress-label"
+                  >
+                    {requiredChecklistDone}/{requiredChecklistTotal} required
+                    done
+                  </span>
+                )}
               </CardHeader>
               <CardContent className="space-y-3">
+                {requiredChecklistTotal > 0 && (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                    <div
+                      className="h-full bg-primary transition-all duration-200"
+                      style={{ width: `${requiredProgressPct}%` }}
+                    />
+                  </div>
+                )}
+
                 {checklistError && (
                   <Alert
-                    variant="destructive"
-                    className="bg-sla-breach-bg border-sla-breach-border text-sla-breach-text"
+                    className={
+                      checklistErrorTone === 'amber'
+                        ? 'border-sla-risk-border bg-sla-risk-bg text-sla-risk-text'
+                        : 'border-sla-breach-border bg-sla-breach-bg text-sla-breach-text'
+                    }
+                    data-testid="checklist-error-alert"
                   >
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>{checklistError}</AlertDescription>
@@ -1105,15 +1181,30 @@ export function WorkOrderDetail({
                         rows={3}
                       />
                     </div>
-                    <Button
-                      type="button"
-                      disabled={completeMutation.isPending}
-                      onClick={() => completeMutation.mutate()}
-                      className="h-11 bg-primary text-primary-foreground hover:bg-primary-hover"
-                    >
-                      <CheckCircle2 className="h-4 w-4" />
-                      {completeMutation.isPending ? 'Completing…' : 'Complete'}
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      {remainingRequiredChecklist > 0 && (
+                        <p
+                          className="text-xs text-text-secondary"
+                          data-testid="complete-gate-hint"
+                        >
+                          {remainingRequiredChecklist} required checklist{' '}
+                          {remainingRequiredChecklist === 1 ? 'item' : 'items'}{' '}
+                          remaining before Complete.
+                        </p>
+                      )}
+                      <Button
+                        type="button"
+                        disabled={
+                          completeMutation.isPending ||
+                          remainingRequiredChecklist > 0
+                        }
+                        onClick={() => completeMutation.mutate()}
+                        className="h-11 bg-primary text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {completeMutation.isPending ? 'Completing…' : 'Complete'}
+                      </Button>
+                    </div>
                   </>
                 ) : (
                   <p className="whitespace-pre-wrap text-sm text-text-primary leading-relaxed">

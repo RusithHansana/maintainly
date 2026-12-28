@@ -83,10 +83,22 @@ const SUMMARY_INCLUDE = {
       email: true,
     },
   },
+  checklist: {
+    where: { required: true },
+    select: {
+      required: true,
+      done: true,
+    },
+  },
 } as const;
 
 const DETAIL_INCLUDE = {
   ...SUMMARY_INCLUDE,
+  schedule: {
+    select: {
+      title: true,
+    },
+  },
   checklist: {
     orderBy: { position: 'asc' as const },
   },
@@ -229,6 +241,14 @@ function toSummaryDto(
       resolutionAtRiskNotifiedAt: row.resolutionAtRiskNotifiedAt?.toISOString() ?? null,
       resolutionBreachedNotifiedAt: row.resolutionBreachedNotifiedAt?.toISOString() ?? null,
     },
+    scheduleId: row.scheduleId ?? null,
+    scheduledFor: row.scheduledFor
+      ? row.scheduledFor.toISOString().slice(0, 10)
+      : null,
+    checklistRequiredDone: row.checklist.filter(
+      (item) => item.required && item.done,
+    ).length,
+    checklistRequiredTotal: row.checklist.filter((item) => item.required).length,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -310,6 +330,7 @@ function toDetailDto(
     description: row.description,
     holdReason: row.holdReason,
     completionNotes: row.completionNotes,
+    scheduleTitle: row.schedule?.title ?? null,
     checklist: row.checklist.map(toChecklistItemDto),
     history: row.history.map((entry) => ({
       id: entry.id,

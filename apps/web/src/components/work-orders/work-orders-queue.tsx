@@ -4,7 +4,12 @@ import type {
   PaginatedWorkOrdersResponseDto,
   WorkOrderSummaryDto,
 } from '@maintainly/contracts';
-import { Priority, Role, WorkOrderStatus } from '@maintainly/contracts/enums';
+import {
+  Priority,
+  Role,
+  WorkOrderSource,
+  WorkOrderStatus,
+} from '@maintainly/contracts/enums';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flexRender } from '@tanstack/react-table';
 import {
@@ -28,6 +33,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
+  PreventivePill,
   PRIORITY_LABEL,
   PriorityPill,
   SlaPill,
@@ -169,19 +175,33 @@ export function WorkOrdersQueue({ role }: WorkOrdersQueueProps) {
       {
         id: 'title',
         header: 'Title',
-        cell: ({ row }) => (
-          <div className="min-w-48 max-w-sm">
-            <Link
-              href={`/work-orders/${row.original.id}`}
-              className="font-medium text-text-primary hover:text-primary line-clamp-1"
-            >
-              {row.original.title}
-            </Link>
-            <div className="text-xs text-text-muted truncate">
-              {row.original.location.breadcrumb}
+        cell: ({ row }) => {
+          const wo = row.original;
+          const isPreventive = wo.source === WorkOrderSource.PREVENTIVE;
+          const reqTotal = wo.checklistRequiredTotal ?? 0;
+          const reqDone = wo.checklistRequiredDone ?? 0;
+          return (
+            <div className="min-w-48 max-w-sm">
+              <div className="flex items-center gap-1.5">
+                <Link
+                  href={`/work-orders/${wo.id}`}
+                  className="font-medium text-text-primary hover:text-primary line-clamp-1"
+                >
+                  {wo.title}
+                </Link>
+                {isPreventive && <PreventivePill />}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 text-xs text-text-muted">
+                <span className="truncate">{wo.location.breadcrumb}</span>
+                {isPreventive && reqTotal > 0 && (
+                  <span className="font-mono font-semibold text-text-secondary tabular-nums whitespace-nowrap">
+                    {reqDone}/{reqTotal} req done
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        ),
+          );
+        },
       },
       {
         id: 'status',
@@ -424,6 +444,9 @@ export function WorkOrdersQueue({ role }: WorkOrdersQueueProps) {
                     <span className="font-mono text-xs font-semibold text-text-primary tabular-nums">
                       {wo.formattedNumber}
                     </span>
+                    {wo.source === WorkOrderSource.PREVENTIVE && (
+                      <PreventivePill />
+                    )}
                     {wo.category && (
                       <span className="truncate text-xs text-text-muted">
                         {wo.category.name}
@@ -439,6 +462,16 @@ export function WorkOrdersQueue({ role }: WorkOrdersQueueProps) {
                   </h2>
                   <p className="mt-0.5 text-xs text-text-secondary truncate">
                     {wo.location.breadcrumb}
+                    {wo.source === WorkOrderSource.PREVENTIVE &&
+                      (wo.checklistRequiredTotal ?? 0) > 0 && (
+                        <>
+                          {' · '}
+                          <span className="font-mono font-semibold tabular-nums">
+                            {wo.checklistRequiredDone ?? 0}/
+                            {wo.checklistRequiredTotal} req done
+                          </span>
+                        </>
+                      )}
                   </p>
                 </div>
 

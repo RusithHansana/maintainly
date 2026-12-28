@@ -307,7 +307,7 @@ describe('RunPreventiveGenerationUseCase', () => {
       error: jest.fn(),
     } as unknown as Logger;
     const useCase = new RunPreventiveGenerationUseCase(
-      failingRepo as MaintenanceScheduleRepository,
+      failingRepo as unknown as MaintenanceScheduleRepository,
       workOrderRepo as WorkOrderRepository,
       eventPublisher as WorkOrderEventPublisher,
       harness.slaClock,
