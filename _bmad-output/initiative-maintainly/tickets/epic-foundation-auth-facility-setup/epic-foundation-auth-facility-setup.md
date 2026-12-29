@@ -33,6 +33,7 @@ companions:
   - _bmad-output/initiative-maintainly/tickets/epic-foundation-auth-facility-setup/ux-epic-foundation-auth-facility-setup/mockups/e01-interactive-screens.html
 after: []
 refined: true
+status: done
 risk: medium
 ---
 

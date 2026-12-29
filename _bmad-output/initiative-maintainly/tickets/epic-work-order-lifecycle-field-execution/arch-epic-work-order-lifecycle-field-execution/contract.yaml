@@ -1,0 +1,138 @@
+openapi: 3.1.0
+info:
+  title: Maintainly Epic 2 — Work Order Lifecycle & Field Execution Contract
+  version: 1.0.0
+  description: Canonical REST seams for work order CRUD, state transitions, checklists, comments, and S3-proxied photo attachments.
+paths:
+  /work-orders:
+    get:
+      summary: List work orders (role-scoped for REQUESTER and TECHNICIAN)
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: priority, in: query, schema: { type: string } }
+        - { name: assigneeId, in: query, schema: { type: string, format: uuid } }
+        - { name: requesterId, in: query, schema: { type: string, format: uuid } }
+        - { name: locationId, in: query, schema: { type: string, format: uuid } }
+        - { name: assetId, in: query, schema: { type: string, format: uuid } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: Paginated list of work order summaries
+    post:
+      summary: Create work order in NEW status (REQUESTER, MANAGER, ADMIN)
+      responses:
+        "201":
+          description: Created work order with initial SLA snapshot and status history
+        "409":
+          description: Referenced asset is RETIRED (ASSET_RETIRED)
+  /work-orders/{id}:
+    get:
+      summary: Get work order detail with history, checklist, comments, and attachments
+      responses:
+        "200":
+          description: Full work order detail
+        "403":
+          description: Outside actor scope
+        "404":
+          description: Work order not found
+  /work-orders/{id}/assign:
+    post:
+      summary: Set priority and assign active TECHNICIAN (MANAGER, ADMIN)
+      responses:
+        "200":
+          description: Updated work order (NEW -> ASSIGNED or reassigned)
+        "409":
+          description: Stale version (VERSION_CONFLICT) or invalid transition
+  /work-orders/{id}/start:
+    post:
+      summary: Start work (assigned TECHNICIAN; ASSIGNED -> IN_PROGRESS)
+      responses:
+        "200":
+          description: Updated work order with respondedAt set
+        "409":
+          description: Stale version (VERSION_CONFLICT) or invalid transition
+  /work-orders/{id}/hold:
+    post:
+      summary: Put work order on hold with required reason (assigned TECHNICIAN, MANAGER, ADMIN)
+      responses:
+        "200":
+          description: Updated work order (IN_PROGRESS -> ON_HOLD)
+        "409":
+          description: Stale version (VERSION_CONFLICT) or invalid transition
+  /work-orders/{id}/resume:
+    post:
+      summary: Resume work order from hold (assigned TECHNICIAN, MANAGER, ADMIN)
+      responses:
+        "200":
+          description: Updated work order (ON_HOLD -> IN_PROGRESS)
+        "409":
+          description: Stale version (VERSION_CONFLICT) or invalid transition
+  /work-orders/{id}/complete:
+    post:
+      summary: Complete work order (assigned TECHNICIAN; requires all required checklist items done)
+      responses:
+        "200":
+          description: Updated work order (IN_PROGRESS -> COMPLETED)
+        "409":
+          description: Stale version (VERSION_CONFLICT) or required checklist incomplete (CHECKLIST_INCOMPLETE)
+  /work-orders/{id}/verify:
+    post:
+      summary: Verify completed work order (MANAGER, ADMIN; COMPLETED -> VERIFIED)
+      responses:
+        "200":
+          description: Verified terminal work order
+        "409":
+          description: Stale version (VERSION_CONFLICT) or invalid transition
+  /work-orders/{id}/reject:
+    post:
+      summary: Reject completed work order with required reason (MANAGER, ADMIN; COMPLETED -> IN_PROGRESS)
+      responses:
+        "200":
+          description: Returned to IN_PROGRESS
+        "409":
+          description: Stale version (VERSION_CONFLICT) or invalid transition
+  /work-orders/{id}/cancel:
+    post:
+      summary: Cancel work order with required reason (REQUESTER only own NEW; MANAGER/ADMIN any non-terminal)
+      responses:
+        "200":
+          description: Cancelled terminal work order
+        "403":
+          description: Actor not allowed to cancel this order
+        "409":
+          description: Stale version (VERSION_CONFLICT) or already terminal
+  /work-orders/{id}/checklist/{itemId}:
+    patch:
+      summary: Toggle checklist item completion (assigned TECHNICIAN, MANAGER, ADMIN)
+      responses:
+        "200":
+          description: Updated checklist item
+  /work-orders/{id}/comments:
+    post:
+      summary: Append immutable comment to work order (scoped actors)
+      responses:
+        "201":
+          description: Created comment
+  /work-orders/{id}/attachments:
+    post:
+      summary: Upload photo attachment (multipart/form-data; jpeg/png/webp; max 10 MB; max 10 per order)
+      responses:
+        "201":
+          description: Created attachment metadata
+        "400":
+          description: Unsupported MIME type or file exceeds 10 MB
+        "409":
+          description: Attachment limit reached (10 per work order)
+  /work-orders/{id}/attachments/{attachmentId}:
+    get:
+      summary: Download attachment bytes proxied from FileStorage (scoped actors)
+      responses:
+        "200":
+          description: Binary image stream with stored Content-Type
+    delete:
+      summary: Delete attachment (uploader while non-terminal, or MANAGER/ADMIN)
+      responses:
+        "204":
+          description: Attachment deleted

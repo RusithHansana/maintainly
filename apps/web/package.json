@@ -14,6 +14,7 @@
     "@hookform/resolvers": "^7.0.26",
     "@maintainly/contracts": "workspace:*",
     "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-table": "^9.3.8",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.96.0",

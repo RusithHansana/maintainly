@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maintainly — E03 SLA Engine & Business Calendar UX Mockup</title>
+  <style>
+    :root {
+      --canvas: #f4f4f5;
+      --surface-card: #ffffff;
+      --surface-muted: #e4e4e7;
+      --chrome-bar: #18181b;
+      --chrome-foreground: #fafafa;
+      --text-primary: #18181b;
+      --text-secondary: #52525b;
+      --text-muted: #71717a;
+      --border-default: #d4d4d8;
+      --border-subtle: #e4e4e7;
+      --primary: #0d9488;
+      --primary-hover: #0f766e;
+      --primary-fg: #ffffff;
+      --sla-track-bg: #f0fdfa;
+      --sla-track-text: #115e59;
+      --sla-track-border: #5eead4;
+      --sla-risk-bg: #fef3c7;
+      --sla-risk-text: #92400e;
+      --sla-risk-border: #fcd34d;
+      --sla-breach-bg: #fef2f2;
+      --sla-breach-text: #b91c1c;
+      --sla-breach-border: #fca5a5;
+      --hold-bg: #f4f4f5;
+      --hold-text: #3f3f46;
+      --hold-border: #a1a1aa;
+      --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+      --radius-full: 9999px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--text-primary);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* Prototype switcher header (outside app chrome) */
+    .proto-bar {
+      background: #09090b;
+      color: #e4e4e7;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid #27272a;
+      font-size: 12px;
+    }
+    .proto-bar strong { color: #fff; font-weight: 600; }
+    .proto-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .proto-tab {
+      background: #18181b;
+      color: #a1a1aa;
+      border: 1px solid #3f3f46;
+      border-radius: var(--radius-md);
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .proto-tab.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* Maintainly App Shell */
+    .app-shell { display: flex; min-height: calc(100vh - 50px); }
+    .sidebar {
+      width: 240px;
+      flex-shrink: 0;
+      background: var(--chrome-bar);
+      color: var(--chrome-foreground);
+      border-right: 2px solid var(--primary);
+      display: flex;
+      flex-direction: column;
+    }
+    .brand {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 16px;
+      border-bottom: 1px solid #27272a;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: var(--primary);
+    }
+    .nav { padding: 12px; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+    .nav-item {
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      font-weight: 500;
+      color: #d4d4d8;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .nav-item.active { background: var(--primary); color: #fff; }
+    .sidebar-foot {
+      padding: 12px 16px;
+      border-top: 1px solid #27272a;
+      font-size: 12px;
+      color: #a1a1aa;
+    }
+    .role-chip {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      background: #27272a;
+      color: #e4e4e7;
+      border: 1px solid #3f3f46;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .main {
+      flex: 1;
+      padding: 24px;
+      max-width: 1100px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .subtitle { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; }
+
+    /* Cards & Controls */
+    .card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .card-title { font-size: 15px; font-weight: 600; margin: 0; }
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .summary-chip {
+      background: var(--canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 4px 10px;
+      color: var(--text-secondary);
+    }
+
+    .banner {
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border-default);
+      background: #fafafa;
+      color: var(--text-secondary);
+    }
+    .banner.info {
+      background: var(--sla-track-bg);
+      border-color: var(--sla-track-border);
+      color: var(--sla-track-text);
+    }
+    .banner.error {
+      background: var(--sla-breach-bg);
+      border-color: var(--sla-breach-border);
+      color: var(--sla-breach-text);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: var(--radius-md);
+      padding: 0 14px;
+      min-height: 38px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .btn-primary { background: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary:disabled { background: var(--surface-muted); color: var(--text-muted); cursor: not-allowed; }
+    .btn-secondary {
+      background: var(--surface-muted);
+      color: var(--text-primary);
+      border-color: var(--border-default);
+    }
+    .btn-toggle {
+      min-height: 36px;
+      min-width: 48px;
+      padding: 0 10px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-default);
+      background: var(--surface-card);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-toggle.on {
+      background: var(--sla-track-bg);
+      border-color: var(--primary);
+      color: var(--sla-track-text);
+    }
+    .btn-toggle:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    /* Form fields */
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+    input, select {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      padding: 7px 10px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-default);
+      background: #fff;
+      color: var(--text-primary);
+      min-height: 36px;
+    }
+    input:disabled, select:disabled { background: var(--canvas); color: var(--text-muted); cursor: not-allowed; }
+    input.invalid { border-color: var(--sla-breach-text); background: var(--sla-breach-bg); }
+    .field-error { color: var(--sla-breach-text); font-size: 12px; margin-top: 6px; font-weight: 500; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border-default);
+    }
+    td { padding: 10px 8px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+    tr.dirty td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+
+    /* Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      border-radius: var(--radius-full);
+      border: 1px solid transparent;
+      padding: 2px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .pill-track { background: var(--sla-track-bg); color: var(--sla-track-text); border-color: var(--sla-track-border); }
+    .pill-risk { background: var(--sla-risk-bg); color: var(--sla-risk-text); border-color: var(--sla-risk-border); }
+    .pill-breach { background: var(--sla-breach-bg); color: var(--sla-breach-text); border-color: var(--sla-breach-border); }
+    .pill-hold { background: var(--hold-bg); color: var(--hold-text); border-color: var(--hold-border); }
+    .pill-neutral { background: var(--surface-muted); color: var(--text-primary); border-color: var(--border-default); }
+
+    /* Role switcher strip */
+    .seg {
+      display: inline-flex;
+      background: var(--surface-muted);
+      padding: 3px;
+      border-radius: var(--radius-md);
+      gap: 2px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .seg button.active { background: #fff; color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+
+    /* Detail layout */
+    .detail-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+    .clock-row {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      margin-top: 10px;
+      background: #fafafa;
+    }
+    .clock-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .clock-meta { font-size: 12px; color: var(--text-secondary); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .helper { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+    /* Mobile preview card */
+    .mobile-stack { max-width: 390px; display: flex; flex-direction: column; gap: 10px; }
+    .wo-card {
+      background: #fff;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      padding: 12px;
+    }
+    .wo-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .wo-card-title { font-weight: 600; font-size: 15px; margin: 0 0 4px; }
+    .wo-card-meta { font-size: 12px; color: var(--text-muted); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--chrome-bar);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      border-left: 4px solid var(--primary);
+      font-size: 13px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+      display: none;
+    }
+    .toast.show { display: block; }
+
+    .hidden { display: none !important; }
+    @media (max-width: 820px) {
+      .sidebar { display: none; }
+      .detail-grid { grid-template-columns: 1fr; }
+      .main { padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <div><strong>Maintainly E03 Mockup</strong> — SLA Engine & Business Calendar (Graphite & Signal Teal)</div>
+    <div class="proto-tabs">
+      <button class="proto-tab active" onclick="switchView('admin')">1. /admin/sla</button>
+      <button class="proto-tab" onclick="switchView('queue')">2. /work-orders (Badges)</button>
+      <button class="proto-tab" onclick="switchView('detail')">3. /work-orders/[id] (Clocks)</button>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-dot"></span>Maintainly</div>
+      <nav class="nav">
+        <div class="nav-item">Dashboard</div>
+        <div class="nav-item" id="nav-wo">Work orders</div>
+        <div class="nav-item">Assets</div>
+        <div class="nav-item" id="nav-users">Users</div>
+        <div class="nav-item active" id="nav-sla">SLA Policies</div>
+      </nav>
+      <div class="sidebar-foot">
+        <div style="color:#fff;font-weight:500;">Jordan Patel</div>
+        <div>ops@maintainly.local</div>
+        <span class="role-chip" id="sidebar-role">Admin</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- VIEW 1: /admin/sla -->
+      <section id="view-admin">
+        <div class="page-head">
+          <div>
+            <h1>SLA Policies &amp; Business Hours</h1>
+            <p class="subtitle">Configure working hours and per-priority response and resolution targets.</p>
+          </div>
+          <div class="seg" aria-label="Role preview">
+            <button class="active" onclick="setAdminRole('ADMIN', this)">Admin (Edit)</button>
+            <button onclick="setAdminRole('MANAGER', this)">Manager (Read-only)</button>
+            <button onclick="setAdminRole('TECH', this)">Technician (403)</button>
+          </div>
+        </div>
+
+        <div id="admin-forbidden" class="card hidden" style="text-align:center;padding:40px 20px;">
+          <h2 style="margin:0 0 8px;font-size:18px;">You don't have access to this view.</h2>
+          <p class="subtitle" style="margin-bottom:16px;">SLA policies are only available to Managers and Admins.</p>
+          <button class="btn btn-primary" onclick="switchView('queue')">Back to Work Orders</button>
+        </div>
+
+        <div id="admin-content">
+          <div id="readonly-banner" class="banner info hidden">
+            Read-only view. Only Admins can edit SLA policies and business hours.
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Business-Hours Calendar</h2>
+              <span class="mono summary-chip" id="cal-summary">Mon–Fri · 08:00–17:00 UTC · 9h/day</span>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:6px;" id="day-toggles"></div>
+            <div id="day-error" class="field-error hidden">Select at least one working day.</div>
+
+            <div class="field-grid">
+              <label class="field">
+                Start time
+                <input type="time" id="cal-start" value="08:00" onchange="onCalChange()" />
+              </label>
+              <label class="field">
+                End time
+                <input type="time" id="cal-end" value="17:00" onchange="onCalChange()" />
+              </label>
+              <label class="field">
+                Time zone (IANA)
+                <select id="cal-tz" onchange="onCalChange()">
+                  <option value="UTC">UTC</option>
+                  <option value="America/New_York">America/New_York</option>
+                  <option value="Europe/London">Europe/London</option>
+                  <option value="Asia/Colombo">Asia/Colombo</option>
+                  <option value="Asia/Singapore">Asia/Singapore</option>
+                </select>
+              </label>
+            </div>
+            <div id="time-error" class="field-error hidden">End time must be after start time.</div>
+
+            <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+              <button class="btn btn-primary" id="save-cal-btn" disabled onclick="saveCalendar()">Save Calendar</button>
+            </div>
+          </div>
+
+          <div class="banner">
+            Changes apply only to new work orders. Existing work orders keep the SLA targets they were created with.
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">Per-Priority SLA Policies</h2>
+              <span class="subtitle" style="margin:0;">Targets in minutes</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Priority</th>
+                    <th>Response (min)</th>
+                    <th>Resolution (min)</th>
+                    <th>Calendar</th>
+                    <th>At-risk (%)</th>
+                    <th style="text-align:right;">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="policy-body"></tbody>
+              </table>
+            </div>
+            <div id="policy-error" class="field-error hidden">Resolution target must be at least the response target.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: /work-orders badges -->
+      <section id="view-queue" class="hidden">
+        <div class="page-head">
+          <div>
+            <h1>Work Orders — Server-Computed SLA Badges</h1>
+            <p class="subtitle">One compact badge per row or card, rendered from API-computed <code>sla.status</code> and <code>remainingWorkingMinutes</code>.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2 class="card-title">Desktop Table Rows</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Title</th>
+                  <th>Status</th>
+                  <th>Priority</th>
+                  <th>SLA (Compact)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">WO-1042</td>
+                  <td>HVAC unit vibrating in Roof Mechanical</td>
+                  <td><span class="pill pill-neutral">In Progress</span></td>
+                  <td><span class="pill pill-risk">High</span></td>
+                  <td><span class="pill mono pill-track">On Track · 3h 20m</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">WO-1043</td>
+                  <td>Main lobby access reader offline</td>
+                  <td><span class="pill pill-neutral">Assigned</span></td>
+                  <td><span class="pill pill-breach">Critical</span></td>
+                  <td><span class="pill mono pill-risk">Response · At Risk · 12m</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">WO-1044</td>
+                  <td>Chiller leak near Floor 2 riser</td>
+                  <td><span class="pill pill-neutral">In Progress</span></td>
+                  <td><span class="pill pill-breach">Critical</span></td>
+                  <td><span class="pill mono pill-breach">Breached · -18m</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">WO-1045</td>
+                  <td>Replace ballast in Conference Room B</td>
+                  <td><span class="pill pill-hold">On Hold</span></td>
+                  <td><span class="pill pill-neutral">Medium</span></td>
+                  <td><span class="pill mono pill-hold">On Hold · Paused</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">WO-1039</td>
+                  <td>Annual extinguisher tag inspection</td>
+                  <td><span class="pill pill-track">Verified</span></td>
+                  <td><span class="pill pill-neutral">Low</span></td>
+                  <td><span class="pill mono pill-track">Met</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">WO-1038</td>
+                  <td>Duplicate elevator call button report</td>
+                  <td><span class="pill pill-hold">Cancelled</span></td>
+                  <td><span class="pill pill-neutral">Low</span></td>
+                  <td><span class="pill mono pill-hold">Cancelled</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <h2 class="card-title" style="margin:20px 0 10px;">Mobile Card Preview (&lt; 768px)</h2>
+        <div class="mobile-stack">
+          <div class="wo-card">
+            <div class="wo-card-top">
+              <span class="mono" style="color:var(--text-secondary);">WO-1043 · Access Control</span>
+              <span class="pill mono pill-risk">Response · At Risk · 12m</span>
+            </div>
+            <p class="wo-card-title">Main lobby access reader offline</p>
+            <div class="wo-card-meta">HQ North › Floor 1 › Main Lobby</div>
+          </div>
+          <div class="wo-card">
+            <div class="wo-card-top">
+              <span class="mono" style="color:var(--text-secondary);">WO-1045 · Electrical</span>
+              <span class="pill mono pill-hold">On Hold · Paused</span>
+            </div>
+            <p class="wo-card-title">Replace ballast in Conference Room B</p>
+            <div class="wo-card-meta">HQ North › Floor 3 › Room 302</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: /work-orders/[id] SLA Snapshot card -->
+      <section id="view-detail" class="hidden">
+        <div class="page-head">
+          <div>
+            <h1>WO-1042 — SLA Snapshot &amp; Clocks</h1>
+            <p class="subtitle">Upgraded sidebar card on <code>/work-orders/[id]</code> showing both clocks and locked-at-creation rules.</p>
+          </div>
+          <div class="seg" aria-label="Ticket state preview">
+            <button class="active" onclick="setDetailState('ACTIVE', this)">Active</button>
+            <button onclick="setDetailState('HOLD', this)">On Hold</button>
+            <button onclick="setDetailState('BREACHED', this)">Breached</button>
+            <button onclick="setDetailState('MET', this)">Completed (Met)</button>
+            <button onclick="setDetailState('REJECTED', this)">Rejected &amp; Resumed</button>
+          </div>
+        </div>
+
+        <div class="detail-grid">
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="mono" style="color:var(--text-secondary);">WO-1042</span>
+                <span class="pill pill-neutral" id="det-status">In Progress</span>
+                <span class="pill pill-risk">High</span>
+              </div>
+              <span class="pill mono pill-track" id="det-header-sla">On Track · 3h 20m</span>
+            </div>
+            <h2 style="margin:0 0 8px;font-size:18px;">HVAC unit vibrating in Roof Mechanical</h2>
+            <p class="subtitle" style="margin-bottom:18px;">HQ North › Roof › Mechanical Room A · Asset: AHU-04</p>
+
+            <div style="border-top:1px solid var(--border-subtle);padding-top:14px;">
+              <label class="field" style="max-width:260px;">
+                Priority (Triage / Assign)
+                <select>
+                  <option>High</option>
+                  <option>Critical</option>
+                  <option>Medium</option>
+                  <option>Low</option>
+                </select>
+              </label>
+              <div class="helper">Changing priority does not reset SLA targets.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head" style="margin-bottom:8px;">
+              <h2 class="card-title">SLA Clocks</h2>
+              <span class="pill pill-neutral" style="font-size:11px;">Business Hours</span>
+            </div>
+            <div class="helper" style="margin-top:0;">Locked at creation · Mon–Fri 08:00–17:00 UTC</div>
+
+            <div class="clock-row">
+              <div class="clock-top">
+                <strong style="font-size:13px;">Response SLA</strong>
+                <span class="pill mono pill-track" id="det-resp-pill">Met</span>
+              </div>
+              <div class="clock-meta">
+                <span>Target: <span class="mono">4h</span></span>
+                <span>Due: <span class="mono">Dec 27 12:00</span></span>
+                <span>Responded: <span class="mono">Dec 27 09:40</span></span>
+              </div>
+            </div>
+
+            <div class="clock-row">
+              <div class="clock-top">
+                <strong style="font-size:13px;">Resolution SLA</strong>
+                <span class="pill mono pill-track" id="det-res-pill">On Track · 3h 20m</span>
+              </div>
+              <div class="clock-meta">
+                <span>Target: <span class="mono">24h</span></span>
+                <span>Due: <span class="mono" id="det-res-due">Dec 29 14:00</span></span>
+              </div>
+            </div>
+
+            <div class="clock-row hidden" id="det-paused-row">
+              <div class="clock-top">
+                <span style="font-size:12px;color:var(--text-secondary);">Paused time excluded</span>
+                <span class="mono" id="det-paused-val">1h 15m</span>
+              </div>
+            </div>
+
+            <div class="helper hidden" id="det-alert-row" style="margin-top:10px;">
+              At-risk alert sent · <span class="mono">Dec 29 11:12 UTC</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const DAYS = [
+      { id: 1, label: 'Mon' }, { id: 2, label: 'Tue' }, { id: 3, label: 'Wed' },
+      { id: 4, label: 'Thu' }, { id: 5, label: 'Fri' }, { id: 6, label: 'Sat' }, { id: 7, label: 'Sun' }
+    ];
+    let selectedDays = [1, 2, 3, 4, 5];
+    let adminRole = 'ADMIN';
+    let calDirty = false;
+
+    const POLICIES = [
+      { priority: 'CRITICAL', response: 60, resolution: 240, calendar: 'ALWAYS_ON', threshold: 80, dirty: false },
+      { priority: 'HIGH', response: 240, resolution: 1440, calendar: 'BUSINESS_HOURS', threshold: 80, dirty: false },
+      { priority: 'MEDIUM', response: 480, resolution: 2880, calendar: 'BUSINESS_HOURS', threshold: 80, dirty: false },
+      { priority: 'LOW', response: 1440, resolution: 7200, calendar: 'BUSINESS_HOURS', threshold: 80, dirty: false }
+    ];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function switchView(name) {
+      ['admin', 'queue', 'detail'].forEach(v => {
+        document.getElementById('view-' + v).classList.toggle('hidden', v !== name);
+      });
+      document.querySelectorAll('.proto-tab').forEach((b, i) => {
+        b.classList.toggle('active', ['admin', 'queue', 'detail'][i] === name);
+      });
+      document.getElementById('nav-sla').classList.toggle('active', name === 'admin');
+      document.getElementById('nav-wo').classList.toggle('active', name !== 'admin');
+    }
+
+    function renderDays() {
+      const wrap = document.getElementById('day-toggles');
+      wrap.innerHTML = '';
+      DAYS.forEach(d => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-toggle' + (selectedDays.includes(d.id) ? ' on' : '');
+        btn.textContent = d.label;
+        btn.disabled = adminRole !== 'ADMIN';
+        btn.onclick = () => {
+          if (selectedDays.includes(d.id)) {
+            selectedDays = selectedDays.filter(x => x !== d.id);
+          } else {
+            selectedDays = [...selectedDays, d.id].sort();
+          }
+          calDirty = true;
+          renderDays();
+          updateCalValidation();
+        };
+        wrap.appendChild(btn);
+      });
+    }
+
+    function onCalChange() {
+      calDirty = true;
+      updateCalValidation();
+    }
+
+    function updateCalValidation() {
+      const start = document.getElementById('cal-start').value;
+      const end = document.getElementById('cal-end').value;
+      const tz = document.getElementById('cal-tz').value;
+      const dayBad = selectedDays.length === 0;
+      const timeBad = !start || !end || end <= start;
+      document.getElementById('day-error').classList.toggle('hidden', !dayBad);
+      document.getElementById('time-error').classList.toggle('hidden', !timeBad);
+      document.getElementById('cal-end').classList.toggle('invalid', timeBad);
+
+      if (!dayBad && !timeBad) {
+        const [sh, sm] = start.split(':').map(Number);
+        const [eh, em] = end.split(':').map(Number);
+        const hours = ((eh * 60 + em) - (sh * 60 + sm)) / 60;
+        const labels = selectedDays.map(id => DAYS.find(d => d.id === id).label);
+        const dayText = labels.length === 5 && selectedDays.join() === '1,2,3,4,5' ? 'Mon–Fri' : labels.join(', ');
+        document.getElementById('cal-summary').textContent = `${dayText} · ${start}–${end} ${tz} · ${hours % 1 === 0 ? hours : hours.toFixed(1)}h/day`;
+      }
+      const saveBtn = document.getElementById('save-cal-btn');
+      saveBtn.classList.toggle('hidden', adminRole !== 'ADMIN');
+      saveBtn.disabled = !calDirty || dayBad || timeBad || adminRole !== 'ADMIN';
+    }
+
+    function saveCalendar() {
+      calDirty = false;
+      updateCalValidation();
+      showToast('Business-hours calendar saved. Applies to new work orders.');
+    }
+
+    function renderPolicies() {
+      const tbody = document.getElementById('policy-body');
+      tbody.innerHTML = '';
+      let anyInvalid = false;
+      POLICIES.forEach((p, idx) => {
+        const bad = p.resolution < p.response || p.response <= 0;
+        if (bad) anyInvalid = true;
+        const pillCls = p.priority === 'CRITICAL' ? 'pill-breach' : p.priority === 'HIGH' ? 'pill-risk' : 'pill-neutral';
+        const dis = adminRole !== 'ADMIN' ? 'disabled' : '';
+        const tr = document.createElement('tr');
+        if (p.dirty && adminRole === 'ADMIN') tr.className = 'dirty';
+        tr.innerHTML = `
+          <td><span class="pill ${pillCls}">${p.priority}</span></td>
+          <td><input type="number" class="mono" style="width:92px" min="1" value="${p.response}" ${dis} oninput="editPolicy(${idx}, 'response', Number(this.value))" /></td>
+          <td><input type="number" class="mono ${bad ? 'invalid' : ''}" style="width:92px" min="1" value="${p.resolution}" ${dis} oninput="editPolicy(${idx}, 'resolution', Number(this.value))" /></td>
+          <td>
+            <select ${dis} onchange="editPolicy(${idx}, 'calendar', this.value)">
+              <option value="BUSINESS_HOURS" ${p.calendar === 'BUSINESS_HOURS' ? 'selected' : ''}>Business Hours</option>
+              <option value="ALWAYS_ON" ${p.calendar === 'ALWAYS_ON' ? 'selected' : ''}>24×7 Always On</option>
+            </select>
+          </td>
+          <td><input type="number" class="mono" style="width:68px" min="1" max="99" value="${p.threshold}" ${dis} oninput="editPolicy(${idx}, 'threshold', Number(this.value))" /></td>
+          <td style="text-align:right;">
+            ${adminRole === 'ADMIN'
+              ? `<button class="btn btn-primary" style="min-height:34px;padding:0 12px;" ${!p.dirty || bad ? 'disabled' : ''} onclick="savePolicy(${idx})">Save</button>`
+              : `<span class="subtitle">—</span>`}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+      document.getElementById('policy-error').classList.toggle('hidden', !anyInvalid);
+    }
+
+    function editPolicy(idx, key, val) {
+      POLICIES[idx][key] = val;
+      POLICIES[idx].dirty = true;
+      renderPolicies();
+    }
+
+    function savePolicy(idx) {
+      POLICIES[idx].dirty = false;
+      renderPolicies();
+      showToast(`${POLICIES[idx].priority} priority SLA saved. Applies to new work orders.`);
+    }
+
+    function setAdminRole(role, btn) {
+      adminRole = role;
+      btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('sidebar-role').textContent = role === 'TECH' ? 'Technician' : role === 'MANAGER' ? 'Manager' : 'Admin';
+      document.getElementById('admin-forbidden').classList.toggle('hidden', role !== 'TECH');
+      document.getElementById('admin-content').classList.toggle('hidden', role === 'TECH');
+      document.getElementById('readonly-banner').classList.toggle('hidden', role !== 'MANAGER');
+      ['cal-start', 'cal-end', 'cal-tz'].forEach(id => document.getElementById(id).disabled = role !== 'ADMIN');
+      renderDays();
+      updateCalValidation();
+      renderPolicies();
+    }
+
+    function setDetailState(state, btn) {
+      btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const status = document.getElementById('det-status');
+      const headSla = document.getElementById('det-header-sla');
+      const resPill = document.getElementById('det-res-pill');
+      const pausedRow = document.getElementById('det-paused-row');
+      const pausedVal = document.getElementById('det-paused-val');
+      const alertRow = document.getElementById('det-alert-row');
+      const due = document.getElementById('det-res-due');
+
+      pausedRow.classList.add('hidden');
+      alertRow.classList.add('hidden');
+      if (state === 'ACTIVE') {
+        status.textContent = 'In Progress';
+        headSla.className = 'pill mono pill-track'; headSla.textContent = 'On Track · 3h 20m';
+        resPill.className = 'pill mono pill-track'; resPill.textContent = 'On Track · 3h 20m';
+        due.textContent = 'Dec 29 14:00';
+      } else if (state === 'HOLD') {
+        status.textContent = 'On Hold';
+        headSla.className = 'pill mono pill-hold'; headSla.textContent = 'On Hold · Paused';
+        resPill.className = 'pill mono pill-hold'; resPill.textContent = 'On Hold · Paused';
+        pausedRow.classList.remove('hidden'); pausedVal.textContent = '45m (active)';
+      } else if (state === 'BREACHED') {
+        status.textContent = 'In Progress';
+        headSla.className = 'pill mono pill-breach'; headSla.textContent = 'Breached · -18m';
+        resPill.className = 'pill mono pill-breach'; resPill.textContent = 'Breached · -18m';
+        alertRow.classList.remove('hidden');
+      } else if (state === 'MET') {
+        status.textContent = 'Completed';
+        headSla.className = 'pill mono pill-track'; headSla.textContent = 'Met';
+        resPill.className = 'pill mono pill-track'; resPill.textContent = 'Met';
+      } else if (state === 'REJECTED') {
+        status.textContent = 'In Progress';
+        headSla.className = 'pill mono pill-risk'; headSla.textContent = 'At Risk · 48m';
+        resPill.className = 'pill mono pill-risk'; resPill.textContent = 'At Risk · 48m';
+        pausedRow.classList.remove('hidden'); pausedVal.textContent = '1h 15m (incl. Completed wait)';
+        due.textContent = 'Dec 29 15:15';
+      }
+    }
+
+    renderDays();
+    updateCalValidation();
+    renderPolicies();
+  </script>
+</body>
+</html>

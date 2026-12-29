@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Maintainly — /admin/schedules Interactive Mockup (Epic 4)</title>
+  <style>
+    :root {
+      --canvas: #F4F4F5;
+      --card: #FFFFFF;
+      --muted: #E4E4E7;
+      --chrome: #18181B;
+      --chrome-fg: #FAFAFA;
+      --text: #18181B;
+      --text-2: #52525B;
+      --text-muted: #71717A;
+      --border: #D4D4D8;
+      --border-subtle: #E4E4E7;
+      --primary: #0D9488;
+      --primary-hover: #0F766E;
+      --primary-fg: #FFFFFF;
+      --track-bg: #F0FDFA;
+      --track-text: #115E59;
+      --track-border: #5EEAD4;
+      --risk-bg: #FEF3C7;
+      --risk-text: #92400E;
+      --risk-border: #FCD34D;
+      --breach-bg: #FEF2F2;
+      --breach-text: #B91C1C;
+      --breach-border: #FCA5A5;
+      --hold-bg: #F4F4F5;
+      --hold-text: #3F3F46;
+      --hold-border: #A1A1AA;
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+      --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--canvas);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .preview-toolbar {
+      background: #09090B;
+      color: #E4E4E7;
+      padding: 8px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      border-bottom: 1px solid #27272A;
+    }
+    .preview-toolbar strong { color: #FFFFFF; margin-right: 4px; }
+    .preview-toolbar .sep { color: #52525B; margin: 0 2px; }
+    .chip {
+      border: 1px solid #3F3F46;
+      background: #18181B;
+      color: #D4D4D8;
+      border-radius: 9999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+    .app-frame {
+      min-height: calc(100vh - 45px);
+      display: flex;
+      background: var(--canvas);
+    }
+    .app-frame.mobile {
+      max-width: 390px;
+      margin: 16px auto;
+      min-height: 760px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      flex-direction: column;
+      position: relative;
+      box-shadow: 0 12px 32px rgba(24,24,27,0.14);
+    }
+    .sidebar {
+      width: 240px;
+      flex-shrink: 0;
+      background: var(--chrome);
+      color: var(--chrome-fg);
+      border-right: 2px solid var(--primary);
+      display: flex;
+      flex-direction: column;
+    }
+    .app-frame.mobile .sidebar { display: none; }
+    .brand {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 16px;
+      border-bottom: 1px solid #27272A;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 2px; background: var(--primary);
+    }
+    .nav { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+    .nav-item {
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      color: #D4D4D8;
+      font-weight: 500;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .nav-item.active { background: var(--primary); color: #FFFFFF; }
+    .nav-footer {
+      border-top: 1px solid #27272A;
+      padding: 12px 16px;
+      font-size: 12px;
+      color: #A1A1AA;
+    }
+    .role-badge {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: #27272A;
+      color: #E4E4E7;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .mobile-header {
+      display: none;
+      height: 56px;
+      background: var(--chrome);
+      color: var(--chrome-fg);
+      border-bottom: 2px solid var(--primary);
+      padding: 0 12px;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+    }
+    .app-frame.mobile .mobile-header { display: flex; }
+    .main {
+      flex: 1;
+      padding: 24px;
+      max-width: 1160px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .app-frame.mobile .main { padding: 12px 12px 80px; }
+    .page-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+    .subtitle { margin: 4px 0 0; color: var(--text-2); font-size: 13px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: var(--radius-md);
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .app-frame.mobile .btn { min-height: 44px; }
+    .btn-primary { background: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: var(--card); color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover { background: var(--canvas); }
+    .btn-ghost { background: transparent; color: var(--text-2); }
+    .btn-ghost:hover { background: var(--muted); color: var(--text); }
+    .btn-danger-outline { background: var(--card); color: var(--breach-text); border-color: var(--breach-border); }
+    .btn-sm { min-height: 32px; padding: 0 10px; font-size: 12px; }
+    .alert {
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .alert-teal { background: var(--track-bg); border-color: var(--track-border); color: var(--track-text); }
+    .alert-amber { background: var(--risk-bg); border-color: var(--risk-border); color: var(--risk-text); }
+    .alert-red { background: var(--breach-bg); border-color: var(--breach-border); color: var(--breach-text); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .app-frame.mobile .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+    }
+    .stat-label { font-size: 12px; color: var(--text-2); font-weight: 500; }
+    .stat-val { font-size: 20px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .filter-bar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .input, .select, .textarea {
+      height: 38px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0 10px;
+      font-family: var(--font);
+      font-size: 13px;
+      color: var(--text);
+      background: #FFFFFF;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+      border-color: var(--primary);
+    }
+    .textarea { height: auto; min-height: 70px; padding: 8px 10px; resize: vertical; }
+    .search-input { flex: 1; min-width: 180px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-2);
+      background: #FAFAFA;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+      white-space: nowrap;
+    }
+    td {
+      padding: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+      font-size: 13px;
+    }
+    tr:last-child td { border-bottom: none; }
+    .mono { font-family: var(--mono); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 9999px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .pill-active { background: var(--track-bg); color: var(--track-text); border-color: var(--track-border); }
+    .pill-paused { background: var(--hold-bg); color: var(--hold-text); border-color: var(--hold-border); }
+    .pill-retired { background: var(--risk-bg); color: var(--risk-text); border-color: var(--risk-border); }
+    .pill-priority-high { background: #F4F4F5; color: #18181B; border-color: #D4D4D8; }
+    .pill-priority-med { background: #FAFAFA; color: #52525B; border-color: #E4E4E7; }
+    .mobile-cards { display: none; flex-direction: column; gap: 10px; }
+    .app-frame.mobile .desktop-table { display: none; }
+    .app-frame.mobile .mobile-cards { display: flex; }
+    .m-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 12px;
+    }
+    .m-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .m-card-title { font-size: 15px; font-weight: 600; margin: 2px 0; }
+    .m-card-meta { font-size: 12px; color: var(--text-2); }
+    .m-card-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .mobile-nav {
+      display: none;
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 64px;
+      background: var(--chrome);
+      border-top: 2px solid var(--primary);
+      justify-content: space-around;
+      align-items: center;
+      font-size: 11px;
+      color: #A1A1AA;
+    }
+    .app-frame.mobile .mobile-nav { display: flex; }
+    .mobile-nav .active { color: #2DD4BF; font-weight: 600; }
+    .skeleton {
+      height: 16px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #E4E4E7 25%, #F4F4F5 50%, #E4E4E7 75%);
+    }
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--text-2);
+    }
+    .empty-state h2 { color: var(--text); font-size: 16px; margin: 0 0 6px; }
+    /* Side Sheet */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(24,24,27,0.45);
+      z-index: 40;
+      display: none;
+      justify-content: flex-end;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet {
+      width: 100%;
+      max-width: 500px;
+      height: 100%;
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      box-shadow: -8px 0 28px rgba(24,24,27,0.16);
+    }
+    .sheet-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .sheet-header h2 { margin: 0; font-size: 17px; }
+    .sheet-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .sheet-footer {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      background: #FAFAFA;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--text); }
+    .field-hint { font-size: 11px; color: var(--text-muted); }
+    .field-err { font-size: 12px; color: var(--breach-text); font-weight: 500; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .checklist-editor {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 10px;
+      background: #FAFAFA;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cl-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cl-row .input { flex: 1; height: 34px; }
+    .cl-req {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--text-2);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-toolbar">
+    <strong>Epic 4 Mockup</strong>
+    <span class="sep">|</span>
+    <span>Viewport:</span>
+    <button class="chip active" onclick="setViewport('desktop', this)">Desktop</button>
+    <button class="chip" onclick="setViewport('mobile', this)">Mobile (390px)</button>
+    <span class="sep">|</span>
+    <span>Role:</span>
+    <button class="chip active" onclick="setRole('ADMIN', this)">Admin</button>
+    <button class="chip" onclick="setRole('MANAGER', this)">Manager (RO)</button>
+    <button class="chip" onclick="setRole('TECHNICIAN', this)">Technician (403)</button>
+    <span class="sep">|</span>
+    <span>State:</span>
+    <button class="chip active" onclick="setState('default', this)">Default</button>
+    <button class="chip" onclick="setState('loading', this)">Loading</button>
+    <button class="chip" onclick="setState('empty', this)">Empty</button>
+    <button class="chip" onclick="setState('ran', this)">Generate Result</button>
+    <span class="sep">|</span>
+    <button class="chip" onclick="openSheet('create')">+ Open Create Sheet</button>
+    <button class="chip" onclick="openSheet('edit')">Open Edit Sheet</button>
+  </div>
+
+  <div id="frame" class="app-frame">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-dot"></span>Maintainly</div>
+      <nav class="nav" id="desktop-nav">
+        <a class="nav-item" href="#">Dashboard</a>
+        <a class="nav-item" href="#">Work orders</a>
+        <a class="nav-item" href="#">Assets</a>
+        <a class="nav-item" href="#">Users</a>
+        <a class="nav-item" href="#">SLA</a>
+        <a class="nav-item active" href="#">Schedules</a>
+      </nav>
+      <div class="nav-footer">
+        <div style="color:#fff;font-weight:600" id="user-name">Elena Vance</div>
+        <div id="user-email">admin@maintainly.local</div>
+        <span class="role-badge" id="user-role-badge">Admin</span>
+      </div>
+    </aside>
+
+    <header class="mobile-header">
+      <span>Maintainly</span>
+      <span class="role-badge" id="mobile-role-badge">Admin</span>
+    </header>
+
+    <main class="main" id="main-content"></main>
+
+    <nav class="mobile-nav">
+      <span>Dashboard</span>
+      <span>Orders</span>
+      <span>Assets</span>
+      <span class="active">Schedules</span>
+    </nav>
+  </div>
+
+  <!-- Create / Edit Side Sheet -->
+  <div id="sheet-backdrop" class="sheet-backdrop" onclick="if(event.target===this) closeSheet()">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-header">
+        <div>
+          <h2 id="sheet-title">New maintenance schedule</h2>
+          <div class="subtitle" id="sheet-sub">Automatically generates preventive work orders ahead of the due date.</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="closeSheet()" aria-label="Close">✕</button>
+      </div>
+      <div class="sheet-body" id="sheet-body">
+        <div id="sheet-retired-warn" class="alert alert-amber" style="display:none;margin-bottom:0">
+          <div><strong>Asset is retired.</strong> Nightly generation will skip this schedule until it is paused or reassigned.</div>
+        </div>
+
+        <div class="field">
+          <label for="f-asset">Asset <span style="color:var(--breach-text)">*</span></label>
+          <select id="f-asset" class="select">
+            <option value="a1">AHU-02 · North Wing Roof (Active)</option>
+            <option value="a2">Chiller-01 · Basement Plant (Active)</option>
+            <option value="a3">Gen-01 · Yard Enclosure (Active)</option>
+            <option value="a4" disabled>Boiler-03 · East Wing (Retired — unavailable)</option>
+          </select>
+          <span class="field-hint">Retired assets cannot be attached to new schedules.</span>
+        </div>
+
+        <div class="field">
+          <label for="f-title">Schedule title <span style="color:var(--breach-text)">*</span></label>
+          <input id="f-title" class="input" value="Monthly AHU Filter Inspection" placeholder="e.g., Quarterly Chiller Service" />
+        </div>
+
+        <div class="field">
+          <label for="f-desc">Instructions (optional)</label>
+          <textarea id="f-desc" class="textarea" placeholder="Key safety notes or scope included on generated work orders.">Isolate unit before opening access panel. Photograph dirty filters before replacement.</textarea>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="f-priority">Priority</label>
+            <select id="f-priority" class="select">
+              <option>LOW</option>
+              <option selected>MEDIUM</option>
+              <option>HIGH</option>
+              <option>CRITICAL</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-due">Next due date <span style="color:var(--breach-text)">*</span></label>
+            <input id="f-due" class="input" type="date" value="2027-01-04" />
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label>Repeat every</label>
+            <div style="display:flex;gap:6px">
+              <input id="f-interval" class="input" type="number" min="1" value="1" style="width:74px" />
+              <select id="f-unit" class="select" style="flex:1">
+                <option value="DAY">Days</option>
+                <option value="MONTH" selected>Months</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-lead">Lead time (days)</label>
+            <input id="f-lead" class="input" type="number" min="0" max="365" value="7" />
+            <span class="field-hint" id="lead-preview">Generates on 2026-12-28 (7 days before due).</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <label>Checklist template</label>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addChecklistRow()">+ Add item</button>
+          </div>
+          <span class="field-hint">Required items block Technicians from completing the work order until checked.</span>
+          <div class="checklist-editor" id="cl-editor"></div>
+        </div>
+
+        <div class="field" id="f-active-wrap" style="display:none;flex-direction:row;align-items:center;justify-content:space-between;padding:10px;border:1px solid var(--border);border-radius:var(--radius-md);background:#FAFAFA">
+          <div>
+            <div style="font-size:13px;font-weight:600">Schedule active</div>
+            <div class="field-hint">Paused schedules stay in history and skip future runs.</div>
+          </div>
+          <input id="f-active" type="checkbox" checked style="width:18px;height:18px;accent-color:var(--primary)" />
+        </div>
+      </div>
+      <div class="sheet-footer" id="sheet-footer">
+        <button class="btn btn-secondary" onclick="closeSheet()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveSheet()">Save schedule</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SCHEDULES = [
+      {
+        id: 's1', title: 'Monthly AHU Filter Inspection', asset: 'AHU-02', location: 'North Wing · Roof',
+        assetStatus: 'ACTIVE', priority: 'MEDIUM', cadence: 'Every 1 month', leadDays: 7,
+        nextDue: '2027-01-04', checklistCount: 4, requiredCount: 3, active: true,
+        items: [
+          { label: 'Inspect pre-filters for debris', required: true },
+          { label: 'Replace MERV-13 filter bank', required: true },
+          { label: 'Verify belt tension and wear', required: true },
+          { label: 'Log differential pressure reading', required: false },
+        ]
+      },
+      {
+        id: 's2', title: 'Weekly Generator Load Test', asset: 'Gen-01', location: 'Yard Enclosure',
+        assetStatus: 'ACTIVE', priority: 'HIGH', cadence: 'Every 7 days', leadDays: 2,
+        nextDue: '2026-12-30', checklistCount: 3, requiredCount: 3, active: true,
+        items: [
+          { label: 'Check oil and coolant levels', required: true },
+          { label: 'Run 15-minute load transfer test', required: true },
+          { label: 'Record battery voltage', required: true },
+        ]
+      },
+      {
+        id: 's3', title: 'Quarterly Boiler Safety Check', asset: 'Boiler-03', location: 'East Wing · Plant',
+        assetStatus: 'RETIRED', priority: 'HIGH', cadence: 'Every 3 months', leadDays: 14,
+        nextDue: '2027-01-15', checklistCount: 2, requiredCount: 2, active: true,
+        items: [
+          { label: 'Inspect relief valve seal', required: true },
+          { label: 'Verify flue gas sensor calibration', required: true },
+        ]
+      },
+      {
+        id: 's4', title: 'Bi-Annual Chiller Coil Wash', asset: 'Chiller-01', location: 'Basement Plant',
+        assetStatus: 'ACTIVE', priority: 'LOW', cadence: 'Every 6 months', leadDays: 14,
+        nextDue: '2027-04-01', checklistCount: 5, requiredCount: 4, active: false,
+        items: [
+          { label: 'Lock out power supply', required: true },
+          { label: 'Wash condenser coils', required: true },
+        ]
+      }
+    ];
+
+    let state = { viewport: 'desktop', role: 'ADMIN', view: 'default', statusFilter: 'ALL', search: '', sheetMode: 'create', sheetItems: [] };
+
+    function setActiveChip(btn) {
+      const sibs = btn.parentElement.querySelectorAll('.chip');
+      // Only toggle inside same group up to separator
+      let el = btn;
+      while (el.previousElementSibling && el.previousElementSibling.classList.contains('chip')) el = el.previousElementSibling;
+      while (el && el.classList.contains('chip')) { el.classList.remove('active'); el = el.nextElementSibling; }
+      btn.classList.add('active');
+    }
+
+    function setViewport(v, btn) {
+      state.viewport = v;
+      setActiveChip(btn);
+      document.getElementById('frame').classList.toggle('mobile', v === 'mobile');
+    }
+
+    function setRole(r, btn) {
+      state.role = r;
+      setActiveChip(btn);
+      const map = { ADMIN: ['Elena Vance', 'admin@maintainly.local', 'Admin'], MANAGER: ['Marcus Reed', 'manager@maintainly.local', 'Manager'], TECHNICIAN: ['Sam Patel', 'tech@maintainly.local', 'Technician'] };
+      document.getElementById('user-name').textContent = map[r][0];
+      document.getElementById('user-email').textContent = map[r][1];
+      document.getElementById('user-role-badge').textContent = map[r][2];
+      document.getElementById('mobile-role-badge').textContent = map[r][2];
+      render();
+    }
+
+    function setState(s, btn) {
+      state.view = s;
+      setActiveChip(btn);
+      render();
+    }
+
+    function openSheet(mode, idx = 0) {
+      state.sheetMode = mode;
+      const isRO = state.role === 'MANAGER';
+      const title = document.getElementById('sheet-title');
+      const activeWrap = document.getElementById('f-active-wrap');
+      const retiredWarn = document.getElementById('sheet-retired-warn');
+      const footer = document.getElementById('sheet-footer');
+
+      if (mode === 'create') {
+        title.textContent = 'New maintenance schedule';
+        activeWrap.style.display = 'none';
+        retiredWarn.style.display = 'none';
+        document.getElementById('f-title').value = '';
+        state.sheetItems = [{ label: 'Inspect asset condition', required: true }];
+      } else {
+        const s = SCHEDULES[idx];
+        title.textContent = isRO ? 'Schedule details (Read-only)' : 'Edit maintenance schedule';
+        activeWrap.style.display = 'flex';
+        retiredWarn.style.display = s.assetStatus === 'RETIRED' ? 'flex' : 'none';
+        document.getElementById('f-title').value = s.title;
+        document.getElementById('f-active').checked = s.active;
+        state.sheetItems = s.items.map(i => ({ ...i }));
+      }
+      footer.innerHTML = isRO
+        ? '<button class="btn btn-secondary" onclick="closeSheet()">Close</button>'
+        : '<button class="btn btn-secondary" onclick="closeSheet()">Cancel</button><button class="btn btn-primary" onclick="saveSheet()">Save schedule</button>';
+      renderChecklistEditor();
+      document.getElementById('sheet-backdrop').classList.add('open');
+    }
+
+    function closeSheet() {
+      document.getElementById('sheet-backdrop').classList.remove('open');
+    }
+
+    function saveSheet() {
+      closeSheet();
+      state.view = 'default';
+      render();
+    }
+
+    function addChecklistRow() {
+      state.sheetItems.push({ label: '', required: true });
+      renderChecklistEditor();
+    }
+
+    function removeChecklistRow(i) {
+      state.sheetItems.splice(i, 1);
+      renderChecklistEditor();
+    }
+
+    function renderChecklistEditor() {
+      const wrap = document.getElementById('cl-editor');
+      const isRO = state.role === 'MANAGER';
+      if (!state.sheetItems.length) {
+        wrap.innerHTML = '<div class="field-hint">No checklist items yet. Add one above if technicians must verify steps.</div>';
+        return;
+      }
+      wrap.innerHTML = state.sheetItems.map((it, i) => `
+        <div class="cl-row">
+          <span class="mono" style="color:var(--text-muted);width:18px">${i+1}.</span>
+          <input class="input" value="${it.label.replace(/"/g,'&quot;')}" placeholder="Checklist step..." ${isRO ? 'disabled' : ''} oninput="state.sheetItems[${i}].label=this.value" />
+          <label class="cl-req"><input type="checkbox" ${it.required ? 'checked' : ''} ${isRO ? 'disabled' : ''} onchange="state.sheetItems[${i}].required=this.checked" /> Req</label>
+          ${isRO ? '' : `<button type="button" class="btn btn-ghost btn-sm" onclick="removeChecklistRow(${i})" aria-label="Remove">✕</button>`}
+        </div>
+      `).join('');
+    }
+
+    function render() {
+      const main = document.getElementById('main-content');
+      if (state.role === 'TECHNICIAN') {
+        main.innerHTML = `
+          <div class="card empty-state" style="max-width:480px;margin:48px auto">
+            <h2>You don't have access to this view.</h2>
+            <p style="margin:0 0 16px">Preventive maintenance schedules are managed by Admins and viewed by Managers.</p>
+            <button class="btn btn-primary" onclick="location.reload()">Back to My Jobs</button>
+          </div>`;
+        return;
+      }
+
+      const isAdmin = state.role === 'ADMIN';
+      const header = `
+        <div class="page-header">
+          <div>
+            <h1>Preventive Schedules</h1>
+            <p class="subtitle">Recurring asset rules and checklists that generate preventive work orders nightly at 01:00.</p>
+          </div>
+          ${isAdmin ? `
+            <div class="actions">
+              <button class="btn btn-secondary" onclick="state.view='ran';render()">Generate due now</button>
+              <button class="btn btn-primary" onclick="openSheet('create')">+ New schedule</button>
+            </div>
+          ` : `<span class="pill pill-paused">Read-only access</span>`}
+        </div>
+      `;
+
+      const ranBanner = state.view === 'ran' ? `
+        <div class="alert alert-teal">
+          <div>
+            <strong>Generation complete</strong> · Business date <span class="mono">2026-12-28</span><br/>
+            Created <strong>2</strong> work orders · Skipped <strong>1</strong> existing · Skipped <strong>1</strong> retired asset · <strong>0</strong> errors.
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="state.view='default';render()">Dismiss</button>
+        </div>
+      ` : '';
+
+      const stats = `
+        <div class="stats">
+          <div class="stat-card"><div class="stat-label">Active schedules</div><div class="stat-val">3</div></div>
+          <div class="stat-card"><div class="stat-label">Due within lead time</div><div class="stat-val">2</div></div>
+          <div class="stat-card"><div class="stat-label">Retired asset warnings</div><div class="stat-val">1</div></div>
+          <div class="stat-card"><div class="stat-label">Paused</div><div class="stat-val">1</div></div>
+        </div>
+      `;
+
+      const filters = `
+        <div class="filter-bar">
+          <input class="input search-input" placeholder="Search title or asset..." value="${state.search}" oninput="state.search=this.value;render()" />
+          <select class="select" onchange="state.statusFilter=this.value;render()">
+            <option value="ALL" ${state.statusFilter==='ALL'?'selected':''}>Status: All</option>
+            <option value="ACTIVE" ${state.statusFilter==='ACTIVE'?'selected':''}>Active only</option>
+            <option value="PAUSED" ${state.statusFilter==='PAUSED'?'selected':''}>Paused only</option>
+          </select>
+          <select class="select">
+            <option>All assets</option>
+            <option>AHU-02</option>
+            <option>Gen-01</option>
+            <option>Chiller-01</option>
+          </select>
+        </div>
+      `;
+
+      if (state.view === 'loading') {
+        main.innerHTML = header + stats + filters + `
+          <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+            <div class="skeleton" style="width:90%"></div>
+            <div class="skeleton" style="width:76%"></div>
+            <div class="skeleton" style="width:84%"></div>
+            <div class="skeleton" style="width:68%"></div>
+          </div>`;
+        return;
+      }
+
+      if (state.view === 'empty') {
+        main.innerHTML = header + stats + filters + `
+          <div class="card empty-state">
+            <h2>No maintenance schedules yet.</h2>
+            <p style="margin:0 0 16px">${isAdmin ? 'Create a recurring schedule to automatically generate preventive work orders with checklists.' : 'Ask an Admin to create preventive maintenance schedules for active assets.'}</p>
+            ${isAdmin ? `<button class="btn btn-primary" onclick="openSheet('create')">+ New schedule</button>` : ''}
+          </div>`;
+        return;
+      }
+
+      const filtered = SCHEDULES.filter(s => {
+        if (state.statusFilter === 'ACTIVE' && !s.active) return false;
+        if (state.statusFilter === 'PAUSED' && s.active) return false;
+        if (state.search && !(`${s.title} ${s.asset}`.toLowerCase().includes(state.search.toLowerCase()))) return false;
+        return true;
+      });
+
+      const tableRows = filtered.map((s, idx) => `
+        <tr>
+          <td>
+            <div style="font-weight:600">${s.title}</div>
+            <div style="font-size:12px;color:var(--text-2)">${s.checklistCount} steps (${s.requiredCount} required)</div>
+          </td>
+          <td>
+            <div>${s.asset} ${s.assetStatus === 'RETIRED' ? '<span class="pill pill-retired">Retired asset</span>' : ''}</div>
+            <div style="font-size:12px;color:var(--text-muted)">${s.location}</div>
+          </td>
+          <td><span class="pill ${s.priority==='HIGH'?'pill-priority-high':'pill-priority-med'}">${s.priority}</span></td>
+          <td>
+            <div>${s.cadence}</div>
+            <div style="font-size:12px;color:var(--text-muted)">Lead: ${s.leadDays}d</div>
+          </td>
+          <td class="mono">${s.nextDue}</td>
+          <td><span class="pill ${s.active ? 'pill-active' : 'pill-paused'}">${s.active ? 'Active' : 'Paused'}</span></td>
+          <td style="text-align:right">
+            <button class="btn btn-secondary btn-sm" onclick="openSheet('edit', ${SCHEDULES.indexOf(s)})">${isAdmin ? 'Edit' : 'View'}</button>
+          </td>
+        </tr>
+      `).join('');
+
+      const mCards = filtered.map(s => `
+        <div class="m-card">
+          <div class="m-card-top">
+            <span class="mono">${s.asset}</span>
+            <span class="pill ${s.active ? 'pill-active' : 'pill-paused'}">${s.active ? 'Active' : 'Paused'}</span>
+          </div>
+          <div class="m-card-title">${s.title}</div>
+          <div class="m-card-meta">${s.cadence} · Lead ${s.leadDays}d · Next <span class="mono">${s.nextDue}</span></div>
+          <div class="m-card-meta" style="margin-top:2px">${s.checklistCount} steps (${s.requiredCount} req) ${s.assetStatus==='RETIRED'?'· <span style="color:var(--risk-text);font-weight:600">Retired asset</span>':''}</div>
+          <div class="m-card-actions">
+            <button class="btn btn-secondary" style="flex:1" onclick="openSheet('edit', ${SCHEDULES.indexOf(s)})">${isAdmin ? 'Edit schedule' : 'View details'}</button>
+          </div>
+        </div>
+      `).join('');
+
+      main.innerHTML = header + ranBanner + stats + filters + `
+        <div class="card desktop-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Schedule</th>
+                <th>Asset &amp; Location</th>
+                <th>Priority</th>
+                <th>Cadence</th>
+                <th>Next due</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>
+        <div class="mobile-cards">${mCards}</div>
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>

@@ -8,6 +8,7 @@ function makeConfig(): ConfigService<Env, true> {
     NODE_ENV: 'test',
     API_PORT: 3001,
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/test',
+    REDIS_URL: 'redis://localhost:6379',
     JWT_ACCESS_SECRET: 'a'.repeat(32),
     JWT_ACCESS_TTL: '15m',
     REFRESH_TTL_DAYS: 7,

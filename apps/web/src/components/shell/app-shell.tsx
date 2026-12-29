@@ -4,7 +4,9 @@ import type { UserDto } from '@maintainly/contracts';
 import { Role } from '@maintainly/contracts/enums';
 import {
   Building2,
+  CalendarClock,
   ClipboardList,
+  Clock,
   LayoutDashboard,
   LogOut,
   Users,
@@ -30,9 +32,17 @@ function getNavItems(role: Role): NavItem[] {
   items.push({ href: '/work-orders', label: 'Work orders', icon: ClipboardList });
   if (role === Role.MANAGER || role === Role.ADMIN) {
     items.push({ href: '/assets', label: 'Assets', icon: Building2 });
+    items.push({
+      href: '/admin/schedules',
+      label: 'Schedules',
+      icon: CalendarClock,
+    });
   }
   if (role === Role.ADMIN) {
     items.push({ href: '/admin/users', label: 'Users', icon: Users });
+  }
+  if (role === Role.MANAGER || role === Role.ADMIN) {
+    items.push({ href: '/admin/sla', label: 'SLA', icon: Clock });
   }
   return items;
 }

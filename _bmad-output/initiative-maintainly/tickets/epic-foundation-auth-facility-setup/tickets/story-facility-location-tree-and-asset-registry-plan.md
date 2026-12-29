@@ -3,7 +3,7 @@ title: 'Facility location tree and asset registry'
 type: feature
 ticket: '2'
 created: '2026-12-24'
-status: built
+status: done
 baseline_revision: 'f3fec4779b82830a30cb6d293b244916a7462d06'
 route: full
 route_source: auto

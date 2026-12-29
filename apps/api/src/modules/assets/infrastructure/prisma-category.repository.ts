@@ -15,6 +15,11 @@ export class PrismaCategoryRepository extends CategoryRepository {
     super();
   }
 
+  async findById(id: string): Promise<Category | null> {
+    const row = await this.prisma.category.findUnique({ where: { id } });
+    return row ? new Category(row) : null;
+  }
+
   async findByName(name: string): Promise<Category | null> {
     const row = await this.prisma.category.findUnique({ where: { name } });
     return row ? new Category(row) : null;

@@ -66,3 +66,13 @@ export const NotificationType = {
     SLA_BREACHED: 'SLA_BREACHED',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
+
+export const SlaStatus = {
+    ON_TRACK: 'ON_TRACK',
+    AT_RISK: 'AT_RISK',
+    BREACHED: 'BREACHED',
+    ON_HOLD: 'ON_HOLD',
+    MET: 'MET',
+    CANCELLED: 'CANCELLED',
+} as const;
+export type SlaStatus = (typeof SlaStatus)[keyof typeof SlaStatus];

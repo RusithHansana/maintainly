@@ -1,11 +1,15 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AssetsModule } from './modules/assets/assets.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { LocationsModule } from './modules/locations/locations.module';
+import { MaintenanceModule } from './modules/maintenance/maintenance.module';
+import { SlaModule } from './modules/sla/sla.module';
+import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
 import { envSchema, type Env } from './shared/infrastructure/env';
 import { SharedModule } from './shared/shared.module';
 
@@ -16,6 +20,7 @@ import { SharedModule } from './shared/shared.module';
       envFilePath: ['../../.env'],
       validate: (raw) => envSchema.parse(raw),
     }),
+    EventEmitterModule.forRoot(),
     LoggerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
@@ -32,6 +37,9 @@ import { SharedModule } from './shared/shared.module';
     IdentityModule,
     LocationsModule,
     AssetsModule,
+    SlaModule,
+    WorkOrdersModule,
+    MaintenanceModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Maintainly — Preventive Work Order & Checklist Gate Mockup (Epic 4)</title>
+  <style>
+    :root {
+      --canvas: #F4F4F5;
+      --card: #FFFFFF;
+      --muted: #E4E4E7;
+      --chrome: #18181B;
+      --text: #18181B;
+      --text-2: #52525B;
+      --text-muted: #71717A;
+      --border: #D4D4D8;
+      --border-subtle: #E4E4E7;
+      --primary: #0D9488;
+      --primary-hover: #0F766E;
+      --track-bg: #F0FDFA;
+      --track-text: #115E59;
+      --track-border: #5EEAD4;
+      --risk-bg: #FEF3C7;
+      --risk-text: #92400E;
+      --risk-border: #FCD34D;
+      --breach-bg: #FEF2F2;
+      --breach-text: #B91C1C;
+      --breach-border: #FCA5A5;
+      --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--font); background: var(--canvas); color: var(--text); font-size: 14px; line-height: 1.5; }
+    .preview-toolbar {
+      background: #09090B; color: #E4E4E7; padding: 8px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px;
+    }
+    .chip {
+      border: 1px solid #3F3F46; background: #18181B; color: #D4D4D8;
+      border-radius: 9999px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+    }
+    .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+    .wrap { max-width: 760px; margin: 20px auto; padding: 0 12px 40px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+    .mono { font-family: var(--mono); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      border-radius: 9999px; padding: 2px 8px; font-size: 11px; font-weight: 600; border: 1px solid transparent;
+    }
+    .pill-prev { background: var(--track-bg); color: var(--track-text); border-color: var(--track-border); }
+    .pill-track { background: var(--track-bg); color: var(--track-text); border-color: var(--track-border); }
+    .pill-status { background: #F4F4F5; color: #18181B; border-color: #D4D4D8; }
+    .title { font-size: 20px; font-weight: 700; margin: 8px 0 4px; letter-spacing: -0.02em; }
+    .meta { font-size: 13px; color: var(--text-2); }
+    .progress-track { height: 6px; border-radius: 9999px; background: var(--muted); overflow: hidden; margin: 10px 0 14px; }
+    .progress-fill { height: 100%; background: var(--primary); transition: width 0.2s ease; }
+    .cl-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 6px; margin-bottom: 8px;
+      cursor: pointer; min-height: 44px;
+    }
+    .cl-item.done { background: #FAFAFA; color: var(--text-2); text-decoration: line-through; }
+    .cl-item input { width: 18px; height: 18px; accent-color: var(--primary); }
+    .req-tag { margin-left: auto; font-size: 11px; color: var(--text-muted); text-decoration: none; font-weight: 600; }
+    .alert {
+      border-radius: 6px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px;
+      background: var(--risk-bg); border: 1px solid var(--risk-border); color: var(--risk-text);
+    }
+    .textarea {
+      width: 100%; min-height: 76px; border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px 10px; font-family: var(--font); font-size: 13px; margin-top: 6px;
+    }
+    .btn {
+      min-height: 44px; padding: 0 16px; border-radius: 6px; font-family: var(--font); font-size: 14px;
+      font-weight: 600; border: 1px solid transparent; cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-secondary { background: #fff; color: var(--text); border-color: var(--border); }
+    .queue-label { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+    .sched-link { color: var(--primary); font-weight: 600; text-decoration: none; }
+    .sched-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="preview-toolbar">
+    <strong>Preventive WO Mockup</strong>
+    <button class="chip active" onclick="setFrame('k0', this)">K0: Incomplete Gate</button>
+    <button class="chip" onclick="setFrame('k2', this)">K2: Ready to Complete</button>
+    <button class="chip" onclick="setFrame('err', this)">409 Checklist Incomplete</button>
+  </div>
+
+  <div class="wrap">
+    <div>
+      <div class="queue-label">Queue Card Preview (/work-orders)</div>
+      <div class="card">
+        <div class="pills" style="justify-content:space-between">
+          <div class="pills">
+            <span class="mono">WO-1084</span>
+            <span class="pill pill-prev">Preventive</span>
+          </div>
+          <span class="pill pill-track">On Track · 2d</span>
+        </div>
+        <div style="font-size:16px;font-weight:600;margin:6px 0 2px">Monthly AHU Filter Inspection</div>
+        <div class="meta">North Wing · Roof · AHU-02 · <span class="mono" id="q-count">1/3 req done</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="queue-label">Work Order Detail Preview (/work-orders/[id])</div>
+      <div class="card">
+        <div class="pills">
+          <span class="mono">WO-1084</span>
+          <span class="pill pill-prev">Preventive</span>
+          <span class="pill pill-status">In progress</span>
+          <span class="pill pill-track">On Track · 2d</span>
+        </div>
+        <h1 class="title">Monthly AHU Filter Inspection</h1>
+        <div class="meta">
+          AHU-02 · North Wing · Roof · Scheduled for <span class="mono">2027-01-04</span> ·
+          Source: <a class="sched-link" href="#">Monthly AHU Filter Inspection</a> (Admin/Manager link)
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:15px">Preventive Checklist</strong>
+          <span class="mono" id="cl-progress">1/3 required done</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="cl-bar" style="width:33%"></div></div>
+
+        <div id="cl-alert" class="alert" style="display:none">
+          <strong>Complete all required checklist items first.</strong> 2 required items are still unchecked.
+        </div>
+
+        <div id="cl-list"></div>
+
+        <div style="margin-top:14px;border-top:1px solid var(--border-subtle);padding-top:12px">
+          <label for="notes" style="font-size:12px;font-weight:600">Completion notes <span style="color:var(--breach-text)">*</span></label>
+          <textarea id="notes" class="textarea" placeholder="Summarize work completed and readings...">Replaced all four MERV-13 filters. Panel secured.</textarea>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px">
+            <span class="meta" id="gate-hint">2 required checklist items remaining before Complete.</span>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary">Put On Hold</button>
+              <button class="btn btn-primary" id="complete-btn" disabled>Complete</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ITEMS = [
+      { id: 1, label: 'Inspect pre-filters for debris', required: true, done: true },
+      { id: 2, label: 'Replace MERV-13 filter bank', required: true, done: false },
+      { id: 3, label: 'Verify belt tension and wear', required: true, done: false },
+      { id: 4, label: 'Log differential pressure reading', required: false, done: false },
+    ];
+    let showErr = false;
+
+    function toggleItem(id) {
+      const it = ITEMS.find(x => x.id === id);
+      it.done = !it.done;
+      showErr = false;
+      render();
+    }
+
+    function setFrame(frame, btn) {
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      if (frame === 'k0') {
+        ITEMS[0].done = true; ITEMS[1].done = false; ITEMS[2].done = false; showErr = false;
+      } else if (frame === 'k2') {
+        ITEMS[0].done = true; ITEMS[1].done = true; ITEMS[2].done = true; showErr = false;
+      } else {
+        ITEMS[0].done = true; ITEMS[1].done = false; ITEMS[2].done = false; showErr = true;
+      }
+      render();
+    }
+
+    function render() {
+      const req = ITEMS.filter(i => i.required);
+      const reqDone = req.filter(i => i.done).length;
+      const pct = Math.round((reqDone / req.length) * 100);
+      document.getElementById('cl-progress').textContent = `${reqDone}/${req.length} required done`;
+      document.getElementById('q-count').textContent = `${reqDone}/${req.length} req done`;
+      document.getElementById('cl-bar').style.width = `${pct}%`;
+      document.getElementById('cl-alert').style.display = showErr ? 'block' : 'none';
+      const remaining = req.length - reqDone;
+      document.getElementById('complete-btn').disabled = remaining > 0;
+      document.getElementById('gate-hint').textContent = remaining > 0
+        ? `${remaining} required checklist item${remaining===1?'':'s'} remaining before Complete.`
+        : 'All required checklist items are done. Ready to complete.';
+      document.getElementById('cl-list').innerHTML = ITEMS.map(i => `
+        <label class="cl-item ${i.done ? 'done' : ''}">
+          <input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleItem(${i.id})" />
+          <span>${i.label}</span>
+          <span class="req-tag">${i.required ? 'Required' : 'Optional'}</span>
+        </label>
+      `).join('');
+    }
+    render();
+  </script>
+</body>
+</html>
